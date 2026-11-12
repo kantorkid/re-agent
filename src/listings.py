@@ -11,3 +11,22 @@ def get_listing(listing_id):
         if listing["id"] == listing_id:
              return listing
     return None
+
+def search_listings(city):
+    matches = []
+    listings = load_listings()
+    for listing in listings:
+        if listing["city"] == city and listing["status"] == "active":
+            matches.append(listing)
+    return matches
+
+
+
+
+
+# def search_listings(address_id):
+#     address =  get_listing()
+#     for address in addresses:
+#         if address["address"] == address_id:
+#             return address
+#     return None
