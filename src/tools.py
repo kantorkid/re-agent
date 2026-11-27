@@ -6,3 +6,5 @@ def search_tool(city, max_price=None, min_beds=None):
 
     results = search_listings(city, max_price, min_beds)
     return {"status": "ok", "as_of": get_last_updated(), "listings": results}
+
+
