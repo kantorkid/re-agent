@@ -3,7 +3,7 @@ import json
 
 def load_listings():
     data = json.load(open(Path(__file__).parent.parent / "data" / "listings.json"))
-    return data
+    return data["listings"]
 
 def get_listing(listing_id):
     listings = load_listings()
