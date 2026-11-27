@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
 import json
 
 def load_dataset():
@@ -24,3 +25,9 @@ def search_listings(city, max_price=None, min_beds=None):
 
 def get_last_updated():
     return load_dataset()["last_updated"]
+
+def is_data_fresh(max_age_hours=24):
+    now = datetime.now(timezone.utc)
+    updated = datetime.fromisoformat(get_last_updated())
+    return (now - updated) <= timedelta(max_age_hours)
+    

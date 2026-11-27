@@ -1,4 +1,4 @@
-from src.listings import load_listings, get_listing, search_listings, get_last_updated
+from src.listings import load_listings, get_listing, search_listings, get_last_updated, is_data_fresh
 
 
 def test_load_listings_returns_all_14():
@@ -28,3 +28,8 @@ def test_search_listing_Atlanta_returns_empty_list():
 def test_get_last_updated():
     assert get_last_updated() == "2026-11-27T02:00:00Z"
 
+def test_is_data_fresh_with_huge_limit_returns_true():
+    assert is_data_fresh(max_age_hours=1000000) is True
+
+def test_is_data_fresh_with_zero_limit_returns_false():
+    assert is_data_fresh(max_age_hours=0) is False
