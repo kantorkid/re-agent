@@ -6,8 +6,19 @@ def test_search_tool_returns_unavailable_when_stale(monkeypatch):
     assert result["status"] == "unavailable"
     assert "listings" not in result
 
+
 def test_search_tool_returns_ok_when_fresh(monkeypatch):
     monkeypatch.setattr(tools, "is_data_fresh", lambda: True)
     result = tools.search_tool("Norfolk")
     assert result["status"] == "ok"
     assert len(result["listings"]) == 3
+
+def test_schedule_showing_unavailable_when_stale(monkeypatch):
+    monkeypatch.setattr(tools, "is_data_fresh", lambda: False)
+    result = tools.schedule_showing("VB-1001")
+    assert result["status"] == "unavailable"
+
+def test_schedule_showing_requested_for_active_listing(monkeypatch):
+    monkeypatch.setattr(tools, "is_data_fresh", lambda: True)
+    result = tools.schedule_showing("VB-1001")
+    assert result["status"] == "requested"
