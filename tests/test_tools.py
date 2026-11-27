@@ -27,3 +27,8 @@ def test_schedule_showing_unavailable_when_pending(monkeypatch):
     monkeypatch.setattr(tools, "is_data_fresh", lambda: True)
     result = tools.schedule_showing("VB-1005")
     assert result["status"] == "unavailable"
+
+def test_schedule_showing_unavailable_when_fake_ID(monkeypatch):
+    monkeypatch.setattr(tools, "is_data_fresh", lambda: True)
+    result = tools.schedule_showing("adflkj;as")
+    assert result["status"] == "unavailable"
