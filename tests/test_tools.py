@@ -72,7 +72,7 @@ def test_capture_lead_invalid_with_no_name():
     result = tools.capture_lead(None, email="jake@test.com")
     assert result["status"] == "invalid"
 
-def test_capture_lead_invalid__with_long_name():
+def test_capture_lead_invalid_with_long_name():
     result = tools.capture_lead("x" * 101, email="jake@test.com")
     assert result["status"] == "invalid"
 
