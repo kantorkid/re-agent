@@ -12,3 +12,6 @@ def test_get_listing_return_None():
 
 def test_search_listing_Norfolk_returns_3_listings():
     assert len(search_listings("Norfolk")) == 3
+
+def test_search_listing_Atlanta_returns_None():
+    assert search_listings("Atlanta") is None
