@@ -1,4 +1,4 @@
-from src.listings import load_listings, get_listing, search_listings
+from src.listings import load_listings, get_listing, search_listings, get_last_updated
 
 
 def test_load_listings_returns_all_14():
@@ -24,4 +24,7 @@ def test_search_listing_VB_returns_MinBeds():
 
 def test_search_listing_Atlanta_returns_empty_list():
     assert search_listings("Atlanta") == []
+
+def test_get_last_updated():
+    assert get_last_updated() == "2026-11-27T02:00:00Z"
 

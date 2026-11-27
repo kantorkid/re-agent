@@ -1,9 +1,11 @@
 from pathlib import Path
 import json
 
+def load_dataset():
+    return json.load(open(Path(__file__).parent.parent / "data" / "listings.json"))
+
 def load_listings():
-    data = json.load(open(Path(__file__).parent.parent / "data" / "listings.json"))
-    return data["listings"]
+    return load_dataset()["listings"]
 
 def get_listing(listing_id):
     listings = load_listings()
@@ -21,4 +23,4 @@ def search_listings(city, max_price=None, min_beds=None):
     return matches
 
 def get_last_updated():
-    return load_dataset()["listings"]
+    return load_dataset()["last_updated"]
