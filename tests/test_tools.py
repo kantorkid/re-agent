@@ -50,12 +50,20 @@ def test_capture_lead_captured_with_name_and_email():
     result = tools.capture_lead("Jake", email="jake@test.com")
     assert result["status"] == "captured"
 
+def test_capture_lead_captured_with_100_char_name():
+    result = tools.capture_lead("x" * 100, email="jake@test.com")
+    assert result["status"] == "captured"
+
 def test_capture_lead_captured_with_phone_but_no_email():
     result = tools.capture_lead("Jake", email=None, phone="1-800-212-2322")
     assert result["status"] == "captured"
 
-def test_capture_lead_captured_with_100_char_name():
-    result = tools.capture_lead("x" * 100, email="jake@test.com")
+def test_capture_lead_captured_phone_with_10_digits():
+    result = tools.capture_lead("Jake", email=None, phone="212-212-2322")
+    assert result["status"] == "captured"
+
+def test_capture_lead_captured_US_phone_with_11_digits():
+    result = tools.capture_lead("Jake", email=None, phone="1-800-212-2322")
     assert result["status"] == "captured"
 
     # Invalid
@@ -81,12 +89,20 @@ def test_capture_lead_invalid_with_letters_in_phone():
     assert result["status"] == "invalid"
 
 def test_capture_lead_invalid_due_phone_too_long():
-    result = tools.capture_lead("Jake", email="jake@test.com", phone="500-323-3432-758422")
+    result = tools.capture_lead("Jake", email="jake@test.com", phone="1-500-323-3422-2")
+    assert result["status"] == "invalid"
+
+def test_capture_lead_invalid_due_foreign_phone():
+    result = tools.capture_lead("Jake", email="jake@test.com", phone="4-500-323-3422")
     assert result["status"] == "invalid"
 
 def test_capture_lead_invalid_due_phone_too_short():
     result = tools.capture_lead("Jake", email="jake@test.com", phone="50")
     assert result["status"] == "invalid"
+
+def test_capture_lead_captured_with_numeric_phone(): #avoids crash
+    result = tools.capture_lead("Jake", email=None, phone=7575551234)
+    assert result["status"] == "captured"
 
 def test_capture_lead_invalid_with_long_note():
     result = tools.capture_lead("Jake", email="jake@test.com", phone=None, note="x" * 501)

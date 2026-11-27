@@ -42,13 +42,16 @@ def capture_lead(name, email=None, phone=None, note=None):
             if ch.isalpha():
                 return {"status": "invalid", "message": "Please provide a valid phone number."}
 
-        digits = 0
+        digits = ""
         for ch in phone:
             if ch.isdigit():
-                digits = digits + 1
+                digits = digits + ch
 
-        if digits < 10 or digits > 15:
-            return {"status": "invalid", "message": "Please provide a valid phone number."}
+        is_ten = len(digits) == 10
+        is_eleven_with_1 = len(digits) == 11 and digits[0] == "1"
+
+        if not (is_ten or is_eleven_with_1):
+            return {"status": "invalid", "message": "Please provide a valid US phone number."}
 
     if note is not None and len(note) > 500:
         return {"status": "invalid", "message": "Your note is too long. Please keep it under 500 characters."}
