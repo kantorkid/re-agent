@@ -22,3 +22,8 @@ def test_schedule_showing_requested_for_active_listing(monkeypatch):
     monkeypatch.setattr(tools, "is_data_fresh", lambda: True)
     result = tools.schedule_showing("VB-1001")
     assert result["status"] == "requested"
+
+def test_schedule_showing_unavailable_when_pending(monkeypatch):
+    monkeypatch.setattr(tools, "is_data_fresh", lambda: True)
+    result = tools.schedule_showing("VB-1005")
+    assert result["status"] == "unavailable"
