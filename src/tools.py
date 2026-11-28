@@ -1,4 +1,5 @@
 from src.listings import get_last_updated, search_listings, is_data_fresh, get_listing
+from src.leads import save_lead
 
 # Shared response returned by any tool when listing data is stale.
 STALE_RESPONSE = {"status": "unavailable", "message": "Listings are temporarily unavailable. A human real estate agent will follow up."}
@@ -55,5 +56,7 @@ def capture_lead(name, email=None, phone=None, note=None):
 
     if note is not None and len(note) > 500:
         return {"status": "invalid", "message": "Your note is too long. Please keep it under 500 characters."}
+
+    save_lead(name, email, phone, note)
 
     return {"status": "captured", "message": "Thanks! A licensed agent will reach out soon."}
