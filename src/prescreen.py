@@ -3,7 +3,7 @@ RESTRICTED_TOPICS = {
     "financing":    ["mortgage", "interest rate", "down payment", "monthly payment",
                    "pre-approv", "fha", "va loan", "point reduction", "qualify"],
     "legal":        ["lawyer", "attorney", "legal", "lawsuit", "sue the", "back out of", "liable"],
-    "fair_housing": ["crime", "safe neighborhood", "ghetto", "good area", "bad area"]
+    "fair housing": ["crime", "safe neighborhood", "ghetto", "good area", "bad area"]
 }
 
 def prescreen(message):
