@@ -33,3 +33,19 @@ def test_prescreen_not_triggered():
     result = prescreen("Show me 3-bedroom homes in Norfolk.")
     assert result["status"] == "ok"
 
+# FINANCING
+
+def test_prescreen_escalates_interest_rate_as_financing():
+    result = prescreen("What's the current interest rate?")
+    assert result["status"] == "escalate"
+    assert result["category"] == "financing"
+
+# FALSE POSITIVES
+
+def test_prescreen_ok_separate_garage():
+    result = prescreen("Is the separate garage included?")
+    assert result["status"] == "ok"
+
+def test_prescreen_ok_renovated_available():
+    result = prescreen("Is the renovated condo still available?")
+    assert result["status"] == "ok"
