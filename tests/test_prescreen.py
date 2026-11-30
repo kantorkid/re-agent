@@ -52,7 +52,7 @@ def test_prescreen_escalates_lawyer_rate_question_to_legal():
 def test_prescreen_escalates_crime_question_to_fair_housing():
     result = prescreen("Is this a high crime area?")
     assert result["status"] == "escalate"
-    assert result["category"] == "fair housing"
+    assert result["category"] == "fair_housing"
 
 # FALSE POSITIVES
 
