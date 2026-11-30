@@ -5,3 +5,6 @@ logs/
 KILLSWITCH
 .pytest_cache/
 leads/
+
+
+appending contact, putting contact info in .gitignore, PoLP for code access to sensitive info, restricting potential contact info entries
