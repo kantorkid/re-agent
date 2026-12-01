@@ -1,5 +1,6 @@
 from anthropic import Anthropic
 from src.config import get_api_key
+from src.tool_specs import TOOLS
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 1024
@@ -10,6 +11,7 @@ def ask(messages):
         model=MODEL,
         max_tokens=MAX_TOKENS,
         messages=messages,
+        tools=TOOLS,
     )
     return response
     
