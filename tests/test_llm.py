@@ -29,3 +29,10 @@ def test_get_text_returns_none_when_cut_off():
         content=[SimpleNamespace(type="text", text="This home is a great fit, though")],
     )
     assert get_text(fake) is None
+
+def test_get_text_returns_none_for_unexpected_stop_reason():
+    fake = SimpleNamespace(
+        stop_reason="something_new",
+        content=[SimpleNamespace(type="text", text="Unreviewed reply")],
+    )
+    assert get_text(fake) is None

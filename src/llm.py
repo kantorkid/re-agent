@@ -14,7 +14,7 @@ def ask(messages):
     return response
     
 def get_text(response):
-    if response.stop_reason == "max_tokens":
+    if response.stop_reason != "end_turn":
         return None
     text = ""
     for block in response.content:
