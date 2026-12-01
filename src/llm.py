@@ -14,6 +14,8 @@ def ask(messages):
     return response
     
 def get_text(response):
+    if response.stop_reason == "max_tokens":
+        return None
     text = ""
     for block in response.content:
         if block.type == "text":
