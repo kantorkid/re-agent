@@ -1,5 +1,6 @@
 from src.listings import load_listings, get_listing, search_listings, get_last_updated, is_data_fresh
-
+from datetime import datetime, timezone, timedelta
+from src import listings
 
 def test_load_listings_returns_all_14():
     assert len(load_listings()) == 14
@@ -33,3 +34,8 @@ def test_is_data_fresh_with_huge_limit_returns_true():
 
 def test_is_data_fresh_with_zero_limit_returns_false():
     assert is_data_fresh(max_age_hours=0) is False
+
+def test_is_data_fresh_false_when_25_hours_old(monkeypatch):
+    old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    monkeypatch.setattr(listings, "get_last_updated", lambda: old)
+    assert listings.is_data_fresh() is False

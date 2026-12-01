@@ -29,5 +29,5 @@ def get_last_updated():
 def is_data_fresh(max_age_hours=24):
     now = datetime.now(timezone.utc)
     updated = datetime.fromisoformat(get_last_updated())
-    return (now - updated) <= timedelta(max_age_hours)
+    return (now - updated) <= timedelta(hours=max_age_hours)
     
