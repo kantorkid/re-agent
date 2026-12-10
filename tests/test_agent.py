@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from src import agent
+from src import agent, audit
 
 def test_killswitch_blocks_without_calling_claude(monkeypatch):
     agent.KILLSWITCH_PATH.touch()
@@ -71,3 +71,36 @@ def test_agent_escalates_without_calling_claude(monkeypatch):
 def test_agent_allows_normal_question_through(monkeypatch):
     monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Here are homes."))
     assert agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}]) == "Here are homes."
+
+def logged_events():
+    return [r["event"] for r in audit._read_records()]
+
+def test_audit_logs_escalation_without_message_text(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("unused"))
+    agent.run_agent([{"role": "user", "content": "Is it a safe area? Reach me at test@example.com"}])
+    records = audit._read_records()
+    assert logged_events() == ["prescreen_escalate"]
+    assert records[0]["details"] == {"category": "fair housing"}
+    assert "example.com" not in audit.AUDIT_FILE.read_text()
+
+def test_audit_logs_tool_name_not_tool_input(monkeypatch):
+    replies = iter([tool_request(), text_reply("Here are homes.")])
+    monkeypatch.setattr(agent, "ask", lambda messages: next(replies))
+    monkeypatch.setattr(agent, "run_tool", lambda name, tool_input: {"status": "ok"})
+    agent.run_agent([{"role": "user", "content": "Show me homes"}])
+    assert logged_events() == ["tool_call", "reply"]
+    assert "Norfolk" not in audit.AUDIT_FILE.read_text()
+
+def test_audit_logs_killswitch_block(monkeypatch):
+    agent.KILLSWITCH_PATH.touch()
+    agent.run_agent([{"role": "user", "content": "hi"}])
+    assert logged_events() == ["killswitch_block"]
+
+def test_audit_chain_valid_after_max_turns_handoff(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: tool_request())
+    monkeypatch.setattr(agent, "run_tool", lambda name, tool_input: {"status": "ok"})
+    agent.run_agent([{"role": "user", "content": "hi"}])
+    events = logged_events()
+    assert events.count("tool_call") == agent.MAX_TURNS
+    assert events[-1] == "handoff"
+    assert audit.verify_chain() is True

@@ -3,6 +3,7 @@ from src.llm import ask, get_text
 from src.dispatcher import run_tool
 from src.prescreen import prescreen
 from pathlib import Path
+from src.audit import log_event
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
 OFFLINE_MESSAGE = "The assistant is offline right now. A licensed agent will follow up with you."
@@ -18,14 +19,17 @@ HANDOFF = "I can't answer that right now. A licensed agent will follow up with y
 
 def run_agent(messages):
     if killswitch_on():
+        log_event("killswitch_block", stage="start")
         return OFFLINE_MESSAGE
 
     screen = prescreen(messages[-1]["content"])
     if screen["status"] == "escalate":
+        log_event("prescreen_escalate", category=screen["category"])
         return ESCALATE_MESSAGE
 
     for turn in range(MAX_TURNS):
         if killswitch_on():
+            log_event("killswitch_block", stage="mid_run", turn=turn)
             return OFFLINE_MESSAGE
         response = ask(messages)
 
@@ -34,6 +38,7 @@ def run_agent(messages):
             results = []
             for block in response.content:
                 if block.type == "tool_use":
+                    log_event("tool_call", tool=block.name)
                     result = run_tool(block.name, block.input)
                     results.append({
                         "type": "tool_result",
@@ -44,7 +49,11 @@ def run_agent(messages):
         else:
             text = get_text(response)
             if text is None:
+                log_event("handoff", reason="no_usable_reply", stop_reason=response.stop_reason)
                 return HANDOFF
+            log_event("reply", turns=turn + 1)
             return text
 
+    log_event("handoff", reason="max_turns")
     return HANDOFF
+
