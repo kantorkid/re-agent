@@ -1,0 +1,6 @@
+#!/bin/sh
+echo "pre-commit: running tests..."
+.venv/bin/python -m pytest -q || {
+  echo "pre-commit: tests failed. Commit blocked."
+  exit 1
+}
