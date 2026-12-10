@@ -1,5 +1,33 @@
 from types import SimpleNamespace
 from src.llm import get_text
+from src import llm
+
+def test_ask_sends_model_tools_and_system_prompt(monkeypatch):
+    captured = {}
+
+    class FakeMessages:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return "fake response"
+
+    class FakeClient:
+        def __init__(self, api_key):
+            captured["api_key"] = api_key
+            self.messages = FakeMessages()
+
+    monkeypatch.setattr(llm, "Anthropic", FakeClient)
+    monkeypatch.setattr(llm, "get_api_key", lambda: "fake-key")
+
+    messages = [{"role": "user", "content": "hi"}]
+    result = llm.ask(messages)
+
+    assert result == "fake response"
+    assert captured["api_key"] == "fake-key"
+    assert captured["model"] == llm.MODEL
+    assert captured["max_tokens"] == llm.MAX_TOKENS
+    assert captured["tools"] == llm.TOOLS
+    assert captured["system"] == llm.SYSTEM_PROMPT
+    assert captured["messages"] == messages
 
 def test_get_text_returns_text_block():
     fake = SimpleNamespace(
