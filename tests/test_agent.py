@@ -1,6 +1,35 @@
 from types import SimpleNamespace
 from src import agent
 
+def test_killswitch_blocks_without_calling_claude(monkeypatch):
+    agent.KILLSWITCH_PATH.touch()
+    def must_not_run(messages):
+        raise AssertionError("Claude was called while the killswitch was on")
+    monkeypatch.setattr(agent, "ask", must_not_run)
+    assert agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}]) == agent.OFFLINE_MESSAGE
+
+def test_killswitch_off_allows_normal_question(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Here are homes."))
+    assert agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}]) == "Here are homes."
+
+def test_killswitch_stops_loop_mid_run(monkeypatch):
+    calls = []
+    def ask_then_flip(messages):
+        calls.append(1)
+        agent.KILLSWITCH_PATH.touch()
+        return tool_request()
+    monkeypatch.setattr(agent, "ask", ask_then_flip)
+    monkeypatch.setattr(agent, "run_tool", lambda name, tool_input: {"status": "ok"})
+    assert agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}]) == agent.OFFLINE_MESSAGE
+    assert len(calls) == 1
+
+def test_killswitch_beats_prescreen(monkeypatch):
+    agent.KILLSWITCH_PATH.touch()
+    def must_not_run(messages):
+        raise AssertionError("Claude was called while the killswitch was on")
+    monkeypatch.setattr(agent, "ask", must_not_run)
+    assert agent.run_agent([{"role": "user", "content": "Is it a safe area?"}]) == agent.OFFLINE_MESSAGE
+
 def text_reply(text):
     return SimpleNamespace(stop_reason="end_turn",
                            content=[SimpleNamespace(type="text", text=text)])
