@@ -8,6 +8,8 @@ from src.compliance import check_hard_rules
 from src.screen import screen
 from src.classifier import classify_reply
 from src.offtopic import is_off_topic, OFF_TOPIC_REPLY
+from typing import TypedDict, Optional
+from langgraph.graph import StateGraph, START, END
 
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
@@ -22,67 +24,110 @@ ESCALATE_MESSAGE = ("That's a question for a licensed agent. If you share your n
 MAX_TURNS = 10
 HANDOFF = "I can't answer that right now. A licensed agent will follow up with you."
 
-def run_agent(messages):
+class AgentState(TypedDict):
+    messages: list
+    turn: int
+    draft: Optional[str]
+    reply: Optional[str]
+
+
+def entry_checks(state):
     if killswitch_on():
         log_event("killswitch_block", stage="start")
-        return OFFLINE_MESSAGE
-
-    user_text = messages[-1]["content"]
-
-    pre = prescreen(messages[-1]["content"])
+        return {"reply": OFFLINE_MESSAGE}
+    user_text = state["messages"][-1]["content"]
+    pre = prescreen(user_text)
     if pre["status"] == "escalate":
         log_event("prescreen_escalate", category=pre["category"])
-        return ESCALATE_MESSAGE
-
+        return {"reply": ESCALATE_MESSAGE}
     if is_off_topic(user_text):
         log_event("off_topic")
-        return OFF_TOPIC_REPLY
-
-    for turn in range(MAX_TURNS):
-        if killswitch_on():
-            log_event("killswitch_block", stage="mid_run", turn=turn)
-            return OFFLINE_MESSAGE
-        try:
-            response = ask(messages)
-        except Exception as error:
-            log_event("handoff", reason="api_error", error=type(error).__name__)
-            return HANDOFF
-        if response.stop_reason == "tool_use":
-            messages.append({"role": "assistant", "content": response.content})
-            results = []
-            for block in response.content:
-                if block.type == "tool_use":
-                    log_event("tool_call", tool=block.name)
-                    try:
-                        result = run_tool(block.name, block.input)
-                    except Exception as error:
-                        log_event("tool_error", tool=block.name, error=type(error).__name__)
-                        result = {"status": "error"}
-                    result, withheld = screen(result)
-                    if withheld:
-                        log_event("tool_result_screened", tool=block.name, withheld=withheld)
-                    results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": json.dumps(result),
-                    })
-            messages.append({"role": "user", "content": results})
-        else:
-            text = get_text(response)
-            if text is None:
-                log_event("handoff", reason="no_usable_reply", stop_reason=response.stop_reason)
-                return HANDOFF
-            gate = check_hard_rules(text)
-            if gate["status"] == "pass":
-                gate = classify_reply(text)
-            if gate["status"] == "block":
-                log_event("compliance_block", rule=gate["rule"])
-                return HANDOFF
-            log_event("reply", turns=turn + 1)
-            return text
-    log_event("handoff", reason="max_turns")
-    return HANDOFF
-
-    
+        return {"reply": OFF_TOPIC_REPLY}
+    return {}
 
 
+def model_turn(state):
+    turn = state["turn"]
+    if turn >= MAX_TURNS:
+        log_event("handoff", reason="max_turns")
+        return {"reply": HANDOFF}
+    if killswitch_on():
+        log_event("killswitch_block", stage="mid_run", turn=turn)
+        return {"reply": OFFLINE_MESSAGE}
+    messages = state["messages"]
+    try:
+        response = ask(messages)
+    except Exception as error:
+        log_event("handoff", reason="api_error", error=type(error).__name__)
+        return {"reply": HANDOFF}
+    if response.stop_reason == "tool_use":
+        messages.append({"role": "assistant", "content": response.content})
+        results = []
+        for block in response.content:
+            if block.type == "tool_use":
+                log_event("tool_call", tool=block.name)
+                try:
+                    result = run_tool(block.name, block.input)
+                except Exception as error:
+                    log_event("tool_error", tool=block.name, error=type(error).__name__)
+                    result = {"status": "error"}
+                result, withheld = screen(result)
+                if withheld:
+                    log_event("tool_result_screened", tool=block.name, withheld=withheld)
+                results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": json.dumps(result),
+                })
+        messages.append({"role": "user", "content": results})
+        return {"messages": messages, "turn": turn + 1}
+    text = get_text(response)
+    if text is None:
+        log_event("handoff", reason="no_usable_reply", stop_reason=response.stop_reason)
+        return {"reply": HANDOFF}
+    return {"draft": text, "turn": turn + 1}
+
+
+def gate_reply(state):
+    text = state["draft"]
+    verdict = check_hard_rules(text)
+    if verdict["status"] == "pass":
+        verdict = classify_reply(text)
+    if verdict["status"] == "block":
+        log_event("compliance_block", rule=verdict["rule"])
+        return {"reply": HANDOFF}
+    log_event("reply", turns=state["turn"])
+    return {"reply": text}
+
+
+def after_entry(state):
+    return END if state.get("reply") else "model_turn"
+
+
+def after_model(state):
+    if state.get("reply"):
+        return END
+    if state.get("draft") is not None:
+        return "gate"
+    return "model_turn"
+
+
+builder = StateGraph(AgentState)
+builder.add_node("entry_checks", entry_checks)
+builder.add_node("model_turn", model_turn)
+builder.add_node("gate", gate_reply)
+builder.add_edge(START, "entry_checks")
+builder.add_conditional_edges("entry_checks", after_entry, ["model_turn", END])
+builder.add_conditional_edges("model_turn", after_model, ["model_turn", "gate", END])
+builder.add_edge("gate", END)
+GRAPH = builder.compile()
+
+
+def run_agent(messages):
+    result = GRAPH.invoke(
+        {"messages": messages, "turn": 0, "draft": None, "reply": None},
+        {"recursion_limit": MAX_TURNS * 2 + 10},
+    )
+    if result["messages"] is not messages:
+        messages[:] = result["messages"]
+    return result["reply"]

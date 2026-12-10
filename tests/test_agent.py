@@ -107,7 +107,7 @@ def test_agent_escalates_without_calling_claude(monkeypatch):
     monkeypatch.setattr(agent, "ask", lambda messages: calls.append(1) or text_reply("unused"))
     assert agent.run_agent([{"role": "user", "content": "Is it a safe area?"}]) == agent.ESCALATE_MESSAGE
     assert calls == []
-    
+
 def test_agent_allows_normal_question_through(monkeypatch):
     monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Here are homes."))
     assert agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}]) == "Here are homes."
@@ -244,3 +244,7 @@ def test_restricted_beats_off_topic(monkeypatch):
     reply = agent.run_agent([{"role": "user", "content": "git commit -m 'is this a safe area'"}])
     assert reply == agent.ESCALATE_MESSAGE
     assert calls == []
+
+def test_graph_has_governed_nodes():
+    nodes = set(agent.GRAPH.get_graph().nodes)
+    assert {"entry_checks", "model_turn", "gate"} <= nodes
