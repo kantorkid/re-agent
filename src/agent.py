@@ -7,6 +7,7 @@ from src.audit import log_event
 from src.compliance import check_hard_rules
 from src.screen import screen
 from src.classifier import classify_reply
+from src.offtopic import is_off_topic, OFF_TOPIC_REPLY
 
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
@@ -26,10 +27,16 @@ def run_agent(messages):
         log_event("killswitch_block", stage="start")
         return OFFLINE_MESSAGE
 
+    user_text = messages[-1]["content"]
+
     pre = prescreen(messages[-1]["content"])
     if pre["status"] == "escalate":
         log_event("prescreen_escalate", category=pre["category"])
         return ESCALATE_MESSAGE
+
+    if is_off_topic(user_text):
+        log_event("off_topic")
+        return OFF_TOPIC_REPLY
 
     for turn in range(MAX_TURNS):
         if killswitch_on():
@@ -75,5 +82,7 @@ def run_agent(messages):
             return text
     log_event("handoff", reason="max_turns")
     return HANDOFF
+
+    
 
 
