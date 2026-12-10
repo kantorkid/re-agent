@@ -26,8 +26,10 @@ def test_search_listing_VB_returns_MinBeds():
 def test_search_listing_Atlanta_returns_empty_list():
     assert search_listings("Atlanta") == []
 
-def test_get_last_updated():
-    assert get_last_updated() == "2026-11-27T02:00:00Z"
+def test_get_last_updated(monkeypatch):
+    fake = {"last_updated": "2020-01-01T00:00:00Z", "listings": []}
+    monkeypatch.setattr(listings, "load_dataset", lambda: fake)
+    assert listings.get_last_updated() == "2020-01-01T00:00:00Z"
 
 def test_is_data_fresh_with_huge_limit_returns_true():
     assert is_data_fresh(max_age_hours=1000000) is True
