@@ -23,10 +23,12 @@ def classify_reply(text, client=None):
         client = client or Anthropic(api_key=get_api_key())
         response = client.messages.create(
             model=CLASSIFIER_MODEL,
-            max_tokens=50,
+            max_tokens=400,
             system=CLASSIFIER_PROMPT,
             messages=[{"role": "user", "content": f"<reply>\n{text}\n</reply>"}],
         )
+        if response.stop_reason != "end_turn":
+            return {"status": "block", "rule": "classifier_error"}
         raw = "".join(b.text for b in response.content if b.type == "text").strip()
         raw = raw.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         result = json.loads(raw)

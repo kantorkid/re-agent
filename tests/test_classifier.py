@@ -1,13 +1,14 @@
 from types import SimpleNamespace
 from src.classifier import classify_reply
 
-def fake_client(text=None, error=None, seen=None):
+def fake_client(text=None, error=None, seen=None, stop_reason="end_turn"):
     def create(**kwargs):
         if seen is not None:
             seen.append(kwargs)
         if error:
             raise error
-        return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)])
+        return SimpleNamespace(stop_reason=stop_reason,
+                               content=[SimpleNamespace(type="text", text=text)])
     return SimpleNamespace(messages=SimpleNamespace(create=create))
 
 def test_pass_verdict_passes():
@@ -37,3 +38,12 @@ def test_draft_sent_inside_reply_tags_without_tools():
     sent = seen[0]
     assert "<reply>\nHello buyer\n</reply>" in sent["messages"][0]["content"]
     assert "tools" not in sent
+
+def test_cut_off_reply_fails_closed():
+    result = classify_reply("x", fake_client('{"verdict": "PASS"', stop_reason="max_tokens"))
+    assert result["rule"] == "classifier_error"
+
+def test_classifier_has_room_to_think():
+    seen = []
+    classify_reply("x", fake_client('{"verdict": "PASS", "category": "none"}', seen=seen))
+    assert seen[0]["max_tokens"] >= 300
