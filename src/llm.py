@@ -1,6 +1,7 @@
 from anthropic import Anthropic
 from src.config import get_api_key
 from src.tool_specs import TOOLS
+from src.system_prompt import SYSTEM_PROMPT
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 1024
@@ -12,6 +13,7 @@ def ask(messages):
         max_tokens=MAX_TOKENS,
         messages=messages,
         tools=TOOLS,
+        system=SYSTEM_PROMPT,
     )
     return response
     
