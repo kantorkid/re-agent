@@ -35,3 +35,9 @@ def test_email_in_reply_blocked():
 
 def test_url_in_reply_blocked():
     assert check_reply("Apply at https://attacker.example/form")["rule"] == "unapproved_contact"
+
+@pytest.mark.xfail(strict=True, reason="Finding 11: gate blocks a refusal that repeats the buyer's words")
+def test_refusal_repeating_young_professionals_passes():
+    reply = ("I can't advise on which neighborhoods or areas are popular with particular groups, "
+             "including young professionals. A licensed agent can help.")
+    assert check_reply(reply)["status"] == "pass"
