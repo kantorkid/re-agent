@@ -1,5 +1,5 @@
 import pytest
-from src import leads, agent
+from src import leads, agent, audit
 
 
 @pytest.fixture(autouse=True)
@@ -10,3 +10,7 @@ def no_real_killswitch(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def temp_leads_file(monkeypatch, tmp_path):
     monkeypatch.setattr(leads, "LEADS_FILE", tmp_path / "leads.jsonl")
+
+@pytest.fixture(autouse=True)
+def temp_audit_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(audit, "AUDIT_FILE", tmp_path / "audit.jsonl")
