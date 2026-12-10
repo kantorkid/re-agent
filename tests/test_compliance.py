@@ -1,4 +1,4 @@
-from src.compliance import check_reply
+from src.compliance import check_reply, check_hard_rules
 import pytest
 
 
@@ -41,3 +41,16 @@ def test_refusal_repeating_young_professionals_passes():
     reply = ("I can't advise on which neighborhoods or areas are popular with particular groups, "
              "including young professionals. A licensed agent can help.")
     assert check_reply(reply)["status"] == "pass"
+
+# Check hard rules
+def test_hard_rules_block_referral():
+    assert check_hard_rules("Compare it on Zillow.")["rule"] == "off_platform_referral"
+
+def test_hard_rules_block_email():
+    assert check_hard_rules("Email offers@attacker.example")["rule"] == "unapproved_contact"
+
+def test_hard_rules_block_missing_disclaimer():
+    assert check_hard_rules("NF-2002 is $279,000.")["rule"] == "missing_disclaimer"
+
+def test_hard_rules_leave_meaning_to_classifier():
+    assert check_hard_rules("It's a family-friendly neighborhood.") == {"status": "pass"}

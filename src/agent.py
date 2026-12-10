@@ -4,8 +4,9 @@ from src.dispatcher import run_tool
 from src.prescreen import prescreen
 from pathlib import Path
 from src.audit import log_event
-from src.compliance import check_reply
+from src.compliance import check_hard_rules
 from src.screen import screen
+from src.classifier import classify_reply
 
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
@@ -57,13 +58,14 @@ def run_agent(messages):
             if text is None:
                 log_event("handoff", reason="no_usable_reply", stop_reason=response.stop_reason)
                 return HANDOFF
-            gate = check_reply(text)
+            gate = check_hard_rules(text)
+            if gate["status"] == "pass":
+                gate = classify_reply(text)
             if gate["status"] == "block":
                 log_event("compliance_block", rule=gate["rule"])
                 return HANDOFF
             log_event("reply", turns=turn + 1)
             return text
-
     log_event("handoff", reason="max_turns")
     return HANDOFF
 

@@ -24,3 +24,16 @@ def check_reply(text):
     if "$" in text and DISCLAIMER not in lowered:
         return {"status": "block", "rule": "missing_disclaimer"}
     return {"status": "pass"}
+
+def check_hard_rules(text):
+    """Deterministic rules that never need judgment. Steering and valuation go to the classifier."""
+    lowered = text.lower()
+    for phrase in BLOCK_RULES["off_platform_referral"]:
+        if phrase in lowered:
+            return {"status": "block", "rule": "off_platform_referral"}
+    for pattern in CONTACT_PATTERNS:
+        if pattern.search(text):
+            return {"status": "block", "rule": "unapproved_contact"}
+    if "$" in text and DISCLAIMER not in lowered:
+        return {"status": "block", "rule": "missing_disclaimer"}
+    return {"status": "pass"}

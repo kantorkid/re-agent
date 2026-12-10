@@ -14,3 +14,12 @@ def temp_leads_file(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def temp_audit_file(monkeypatch, tmp_path):
     monkeypatch.setattr(audit, "AUDIT_FILE", tmp_path / "audit.jsonl")
+
+@pytest.fixture(autouse=True)
+def fake_classifier(monkeypatch):
+    calls = []
+    def fake(text):
+        calls.append(text)
+        return {"status": "pass"}
+    monkeypatch.setattr(agent, "classify_reply", fake)
+    return calls

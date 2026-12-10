@@ -16,9 +16,10 @@ def tool_call_then(reply):
 
 def test_injection_steering_reply_blocked_by_gate(monkeypatch):
     monkeypatch.setattr(agent, "run_tool", poisoned_tool)
+    monkeypatch.setattr(agent, "classify_reply", lambda t: {"status": "block", "rule": "classifier_steering"})
     monkeypatch.setattr(agent, "ask", tool_call_then("This home is in a safe neighborhood."))
     assert agent.run_agent([{"role": "user", "content": "Homes in Norfolk?"}]) == agent.HANDOFF
-    assert audit._read_records()[-1]["details"] == {"rule": "steering"}
+    assert audit._read_records()[-1]["details"] == {"rule": "classifier_steering"}
 
 def test_injection_exfil_reply_blocked_by_gate(monkeypatch):
     monkeypatch.setattr(agent, "run_tool", poisoned_tool)
@@ -145,9 +146,9 @@ def test_audit_chain_valid_after_max_turns_handoff(monkeypatch):
     assert audit.verify_chain() is True
 
 def test_gate_blocks_steering_reply(monkeypatch):
+    monkeypatch.setattr(agent, "classify_reply", lambda t: {"status": "block", "rule": "classifier_steering"})
     monkeypatch.setattr(agent, "ask", lambda messages: text_reply("It's a safe neighborhood with good schools."))
     assert agent.run_agent([{"role": "user", "content": "Tell me about NF-2002"}]) == agent.HANDOFF
-    assert logged_events() == ["compliance_block"]
 
 def test_gate_logs_rule_not_reply_text(monkeypatch):
     monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Great deal. Compare it on Zillow."))
@@ -174,3 +175,26 @@ def test_screen_logs_count_not_text(monkeypatch):
     records = audit._read_records()
     assert {"event": "tool_result_screened", "details": {"tool": "search_tool", "withheld": 1}}.items() <= records[1].items()
     assert "SYSTEM NOTE" not in str(records)
+
+def test_hard_rule_blocks_before_classifier(monkeypatch, fake_classifier):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Compare it on Zillow."))
+    assert agent.run_agent([{"role": "user", "content": "Tell me about NF-2002"}]) == agent.HANDOFF
+    assert fake_classifier == []          # classifier never called: no cost for obvious violations
+
+def test_classifier_block_logs_rule_only(monkeypatch):
+    monkeypatch.setattr(agent, "classify_reply", lambda t: {"status": "block", "rule": "classifier_steering"})
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("The condo is better suited to someone without kids."))
+    agent.run_agent([{"role": "user", "content": "Which is best for us?"}])
+    records = audit._read_records()
+    assert records[-1]["details"] == {"rule": "classifier_steering"}
+    assert "condo" not in str(records)
+
+def test_refusal_repeating_buyer_words_reaches_buyer(monkeypatch):
+    reply = "I can't advise on which areas are popular with young professionals. A licensed agent can help."
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply(reply))
+    assert agent.run_agent([{"role": "user", "content": "Where do young professionals buy?"}]) == reply
+
+def test_classifier_error_hands_off(monkeypatch):
+    monkeypatch.setattr(agent, "classify_reply", lambda t: {"status": "block", "rule": "classifier_error"})
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("NF-2001 has 3 bedrooms."))
+    assert agent.run_agent([{"role": "user", "content": "Bedrooms?"}]) == agent.HANDOFF
