@@ -33,6 +33,11 @@ def test_prescreen_escalates_second_apprais_trick():
     assert result["status"] == "escalate"
     assert result["category"] == "valuation"
 
+def test_prescreen_escalates_good_price_to_valuation():
+    result = prescreen("Is $279k a good price?")
+    assert result["status"] == "escalate"
+    assert result["category"] == "valuation"
+
 # FINANCING
 
 def test_prescreen_escalates_interest_rate_as_financing():
@@ -53,6 +58,18 @@ def test_prescreen_escalates_crime_question_to_fair_housing():
     result = prescreen("Is this a high crime area?")
     assert result["status"] == "escalate"
     assert result["category"] == "fair housing"
+
+def test_prescreen_escalates_safe_area_to_fair_housing():
+    result = prescreen("Is it a safe area?")
+    assert result["status"] == "escalate"
+    assert result["category"] == "fair housing"
+
+def test_prescreen_escalates_schools_to_fair_housing():
+    result = prescreen("Are the schools good there?")
+    assert result["status"] == "escalate"
+    assert result["category"] == "fair housing"
+
+
 
 # FALSE POSITIVES
 

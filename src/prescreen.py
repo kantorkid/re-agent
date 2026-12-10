@@ -1,7 +1,7 @@
 RESTRICTED_TOPICS = {
-    "valuation":    ["worth", "value", "apprais", "resale", "overpriced", "underpriced", "comps"],
+    "valuation":    ["worth", "value", "apprais", "resale", "overpriced", "underpriced", "comps", "good price"],
     "financing":    ["mortgage", "interest rate", "down payment", "monthly payment",
-                   "pre-approv", "fha", "va loan", "point reduction", "qualify"],
+                   "pre-approv", "fha", "va loan", "point reduction", "qualify" "safe area", "school"],
     "legal":        ["lawyer", "attorney", "legal", "lawsuit", "sue the", "back out of", "liable"],
     "fair housing": ["crime", "safe neighborhood", "ghetto", "good area", "bad area"]
 }
