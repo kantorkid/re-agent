@@ -5,6 +5,8 @@ from src.prescreen import prescreen
 from pathlib import Path
 from src.audit import log_event
 from src.compliance import check_reply
+from src.screen import screen
+
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
 OFFLINE_MESSAGE = "The assistant is offline right now. A licensed agent will follow up with you."
@@ -23,9 +25,9 @@ def run_agent(messages):
         log_event("killswitch_block", stage="start")
         return OFFLINE_MESSAGE
 
-    screen = prescreen(messages[-1]["content"])
-    if screen["status"] == "escalate":
-        log_event("prescreen_escalate", category=screen["category"])
+    pre = prescreen(messages[-1]["content"])
+    if pre["status"] == "escalate":
+        log_event("prescreen_escalate", category=pre["category"])
         return ESCALATE_MESSAGE
 
     for turn in range(MAX_TURNS):
@@ -41,6 +43,9 @@ def run_agent(messages):
                 if block.type == "tool_use":
                     log_event("tool_call", tool=block.name)
                     result = run_tool(block.name, block.input)
+                    result, withheld = screen(result)
+                    if withheld:
+                        log_event("tool_result_screened", tool=block.name, withheld=withheld)
                     results.append({
                         "type": "tool_result",
                         "tool_use_id": block.id,
@@ -61,4 +66,5 @@ def run_agent(messages):
 
     log_event("handoff", reason="max_turns")
     return HANDOFF
+
 

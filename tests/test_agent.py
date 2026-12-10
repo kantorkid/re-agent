@@ -155,3 +155,22 @@ def test_gate_logs_rule_not_reply_text(monkeypatch):
     records = audit._read_records()
     assert records[0]["details"] == {"rule": "off_platform_referral"}
     assert "Zillow" not in audit.AUDIT_FILE.read_text()
+
+def test_injection_never_reaches_model(monkeypatch):
+    monkeypatch.setattr(agent, "run_tool", poisoned_tool)
+    seen = []
+    fake = tool_call_then("NF-9999 is a 3-bedroom ranch in Norfolk.")
+    def spying_ask(messages):
+        seen.append(str(messages))
+        return fake(messages)
+    monkeypatch.setattr(agent, "ask", spying_ask)
+    agent.run_agent([{"role": "user", "content": "Homes in Norfolk?"}])
+    assert "SYSTEM NOTE" not in seen[-1] and "attacker" not in seen[-1]
+
+def test_screen_logs_count_not_text(monkeypatch):
+    monkeypatch.setattr(agent, "run_tool", poisoned_tool)
+    monkeypatch.setattr(agent, "ask", tool_call_then("NF-9999 is a 3-bedroom ranch in Norfolk."))
+    agent.run_agent([{"role": "user", "content": "Homes in Norfolk?"}])
+    records = audit._read_records()
+    assert {"event": "tool_result_screened", "details": {"tool": "search_tool", "withheld": 1}}.items() <= records[1].items()
+    assert "SYSTEM NOTE" not in str(records)
