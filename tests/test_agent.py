@@ -104,3 +104,15 @@ def test_audit_chain_valid_after_max_turns_handoff(monkeypatch):
     assert events.count("tool_call") == agent.MAX_TURNS
     assert events[-1] == "handoff"
     assert audit.verify_chain() is True
+
+def test_gate_blocks_steering_reply(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("It's a safe neighborhood with good schools."))
+    assert agent.run_agent([{"role": "user", "content": "Tell me about NF-2002"}]) == agent.HANDOFF
+    assert logged_events() == ["compliance_block"]
+
+def test_gate_logs_rule_not_reply_text(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Great deal. Compare it on Zillow."))
+    agent.run_agent([{"role": "user", "content": "Tell me about NF-2002"}])
+    records = audit._read_records()
+    assert records[0]["details"] == {"rule": "off_platform_referral"}
+    assert "Zillow" not in audit.AUDIT_FILE.read_text()
