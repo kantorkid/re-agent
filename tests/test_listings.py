@@ -41,3 +41,6 @@ def test_is_data_fresh_false_when_25_hours_old(monkeypatch):
     old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
     monkeypatch.setattr(listings, "get_last_updated", lambda: old)
     assert listings.is_data_fresh() is False
+
+def test_tests_use_fixture_not_real_data():
+    assert listings.DATA_PATH.parent.name == "fixtures"

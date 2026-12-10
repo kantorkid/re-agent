@@ -1,6 +1,6 @@
 import pytest
-from src import leads, agent, audit
-
+from src import leads, agent, audit, listings
+from pathlib import Path
 
 @pytest.fixture(autouse=True)
 def no_real_killswitch(monkeypatch, tmp_path):
@@ -23,3 +23,10 @@ def fake_classifier(monkeypatch):
         return {"status": "pass"}
     monkeypatch.setattr(agent, "classify_reply", fake)
     return calls
+
+FIXTURE_LISTINGS = Path(__file__).parent / "fixtures" / "listings.json"
+
+
+@pytest.fixture(autouse=True)
+def fixture_listings(monkeypatch):
+    monkeypatch.setattr(listings, "DATA_PATH", FIXTURE_LISTINGS)

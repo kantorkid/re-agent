@@ -2,8 +2,12 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 import json
 
+DATA_PATH = Path(__file__).parent.parent / "data" / "listings.json"
+
+
 def load_dataset():
-    return json.load(open(Path(__file__).parent.parent / "data" / "listings.json"))
+    with open(DATA_PATH) as f:
+        return json.load(f)
 
 def load_listings():
     return load_dataset()["listings"]
