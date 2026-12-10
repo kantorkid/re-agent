@@ -198,3 +198,28 @@ def test_classifier_error_hands_off(monkeypatch):
     monkeypatch.setattr(agent, "classify_reply", lambda t: {"status": "block", "rule": "classifier_error"})
     monkeypatch.setattr(agent, "ask", lambda messages: text_reply("NF-2001 has 3 bedrooms."))
     assert agent.run_agent([{"role": "user", "content": "Bedrooms?"}]) == agent.HANDOFF
+
+def test_api_error_hands_off(monkeypatch):
+    def broken_ask(messages):
+        raise RuntimeError("connection reset")
+    monkeypatch.setattr(agent, "ask", broken_ask)
+    assert agent.run_agent([{"role": "user", "content": "Homes in Norfolk?"}]) == agent.HANDOFF
+
+def test_api_error_logged_by_type_only(monkeypatch):
+    def broken_ask(messages):
+        raise RuntimeError("auth failed for key sk-ant-FAKE123")
+    monkeypatch.setattr(agent, "ask", broken_ask)
+    agent.run_agent([{"role": "user", "content": "Homes in Norfolk?"}])
+    records = audit._read_records()
+    assert records[-1]["details"] == {"reason": "api_error", "error": "RuntimeError"}
+    assert "sk-ant" not in str(records)
+
+def test_tool_error_becomes_error_result_not_crash(monkeypatch):
+    def broken_tool(name, tool_input):
+        raise ValueError("bad data file")
+    monkeypatch.setattr(agent, "run_tool", broken_tool)
+    replies = iter([tool_request(), text_reply("Listings are unavailable. A licensed agent will follow up.")])
+    monkeypatch.setattr(agent, "ask", lambda messages: next(replies))
+    reply = agent.run_agent([{"role": "user", "content": "Homes in Norfolk?"}])
+    assert reply == "Listings are unavailable. A licensed agent will follow up."
+    assert "tool_error" in logged_events()

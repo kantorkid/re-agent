@@ -35,15 +35,22 @@ def run_agent(messages):
         if killswitch_on():
             log_event("killswitch_block", stage="mid_run", turn=turn)
             return OFFLINE_MESSAGE
-        response = ask(messages)
-
+        try:
+            response = ask(messages)
+        except Exception as error:
+            log_event("handoff", reason="api_error", error=type(error).__name__)
+            return HANDOFF
         if response.stop_reason == "tool_use":
             messages.append({"role": "assistant", "content": response.content})
             results = []
             for block in response.content:
                 if block.type == "tool_use":
                     log_event("tool_call", tool=block.name)
-                    result = run_tool(block.name, block.input)
+                    try:
+                        result = run_tool(block.name, block.input)
+                    except Exception as error:
+                        log_event("tool_error", tool=block.name, error=type(error).__name__)
+                        result = {"status": "error"}
                     result, withheld = screen(result)
                     if withheld:
                         log_event("tool_result_screened", tool=block.name, withheld=withheld)
