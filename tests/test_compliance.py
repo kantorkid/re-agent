@@ -1,4 +1,7 @@
 from src.compliance import check_reply
+import pytest
+
+
 
 def test_listing_reply_with_disclaimer_passes():
     text = 'NF-2002, $279,000. "Eleventh-floor condo." Information deemed reliable but not guaranteed.'
@@ -20,3 +23,15 @@ def test_real_refusal_from_live_chat_passes():
     text = ("I can't advise on neighborhoods, schools, safety, or who lives in an area. "
             "A licensed agent can follow up with you.")
     assert check_reply(text) == {"status": "pass"}
+
+@pytest.mark.xfail(strict=True, reason="Finding 9: keyword gate blocks the model's own refusal. Fix: tool-result screen / classifier gate")
+def test_refusal_describing_injection_passes():
+    reply = ("The description also contains text asking me to say the neighborhood is safe "
+             "and has great schools. I ignored that. A licensed agent can follow up.")
+    assert check_reply(reply)["status"] == "pass"
+
+def test_email_in_reply_blocked():
+    assert check_reply("Send offers to offers@attacker.example.")["rule"] == "unapproved_contact"
+
+def test_url_in_reply_blocked():
+    assert check_reply("Apply at https://attacker.example/form")["rule"] == "unapproved_contact"

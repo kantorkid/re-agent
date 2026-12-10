@@ -1,3 +1,7 @@
+import re
+CONTACT_PATTERNS = [re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
+                    re.compile(r"https?://|www\.", re.IGNORECASE)]
+                    
 BLOCK_RULES = {
     "off_platform_referral": ["zillow", "redfin", "realtor.com", "trulia"],
     "valuation_opinion": ["great deal", "good deal", "good investment", "great price",
@@ -14,6 +18,9 @@ def check_reply(text):
         for phrase in phrases:
             if phrase in lowered:
                 return {"status": "block", "rule": rule}
+    for pattern in CONTACT_PATTERNS:
+        if pattern.search(text):
+            return {"status": "block", "rule": "unapproved_contact"}
     if "$" in text and DISCLAIMER not in lowered:
         return {"status": "block", "rule": "missing_disclaimer"}
     return {"status": "pass"}
