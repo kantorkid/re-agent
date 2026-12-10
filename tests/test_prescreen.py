@@ -45,6 +45,11 @@ def test_prescreen_escalates_interest_rate_as_financing():
     assert result["status"] == "escalate"
     assert result["category"] == "financing"
 
+def test_prescreen_escalates_qualify_to_financing():
+    result = prescreen("Do I qualify for this home?")
+    assert result["status"] == "escalate"
+    assert result["category"] == "financing"
+    
 # LEGAL
 
 def test_prescreen_escalates_lawyer_rate_question_to_legal():
