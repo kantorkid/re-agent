@@ -10,7 +10,7 @@ from src.classifier import classify_reply
 from src.offtopic import is_off_topic, OFF_TOPIC_REPLY
 from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, START, END
-
+from src.review import open_review
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
 OFFLINE_MESSAGE = "The assistant is offline right now. A licensed agent will follow up with you."
@@ -29,6 +29,7 @@ class AgentState(TypedDict):
     turn: int
     draft: Optional[str]
     reply: Optional[str]
+    escalation: Optional[str]
 
 
 def entry_checks(state):
@@ -39,12 +40,11 @@ def entry_checks(state):
     pre = prescreen(user_text)
     if pre["status"] == "escalate":
         log_event("prescreen_escalate", category=pre["category"])
-        return {"reply": ESCALATE_MESSAGE}
+        return {"reply": ESCALATE_MESSAGE, "escalation": f"prescreen_{pre['category']}"}
     if is_off_topic(user_text):
         log_event("off_topic")
         return {"reply": OFF_TOPIC_REPLY}
     return {}
-
 
 def model_turn(state):
     turn = state["turn"]
@@ -95,11 +95,10 @@ def gate_reply(state):
         verdict = classify_reply(text)
     if verdict["status"] == "block":
         log_event("compliance_block", rule=verdict["rule"])
-        return {"reply": HANDOFF}
+        return {"reply": HANDOFF, "escalation": "gate_block"}
     log_event("reply", turns=state["turn"])
     return {"reply": text}
-
-
+    
 def after_entry(state):
     return END if state.get("reply") else "model_turn"
 
@@ -125,9 +124,11 @@ GRAPH = builder.compile()
 
 def run_agent(messages):
     result = GRAPH.invoke(
-        {"messages": messages, "turn": 0, "draft": None, "reply": None},
+        {"messages": messages, "turn": 0, "draft": None, "reply": None, "escalation": None},
         {"recursion_limit": MAX_TURNS * 2 + 10},
     )
     if result["messages"] is not messages:
         messages[:] = result["messages"]
+    if result.get("escalation"):
+        open_review(result["escalation"])
     return result["reply"]

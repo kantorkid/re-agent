@@ -248,3 +248,25 @@ def test_restricted_beats_off_topic(monkeypatch):
 def test_graph_has_governed_nodes():
     nodes = set(agent.GRAPH.get_graph().nodes)
     assert {"entry_checks", "model_turn", "gate"} <= nodes
+
+def test_restricted_question_opens_review(monkeypatch):
+    opened = []
+    monkeypatch.setattr(agent, "open_review", lambda reason: opened.append(reason) or "rid")
+    assert agent.run_agent([{"role": "user", "content": "Is it a safe area?"}]) == agent.ESCALATE_MESSAGE
+    assert len(opened) == 1 and opened[0].startswith("prescreen_")
+
+
+def test_gate_block_opens_review(monkeypatch):
+    opened = []
+    monkeypatch.setattr(agent, "open_review", lambda reason: opened.append(reason) or "rid")
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Compare it on Zillow."))
+    assert agent.run_agent([{"role": "user", "content": "Tell me about NF-2002"}]) == agent.HANDOFF
+    assert opened == ["gate_block"]
+
+
+def test_normal_reply_opens_no_review(monkeypatch):
+    opened = []
+    monkeypatch.setattr(agent, "open_review", lambda reason: opened.append(reason) or "rid")
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Here are homes."))
+    agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}])
+    assert opened == []
