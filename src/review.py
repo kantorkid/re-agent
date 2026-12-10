@@ -3,6 +3,8 @@ from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import interrupt, Command
 from langgraph.checkpoint.memory import InMemorySaver
+from src.audit import log_event
+from src.compliance import check_hard_rules
 
 
 class ReviewState(TypedDict):
@@ -12,8 +14,19 @@ class ReviewState(TypedDict):
 
 def await_human(state):
     decision = interrupt({"reason": state["reason"]})
-    if isinstance(decision, dict) and decision.get("action") == "reply" and decision.get("text"):
-        return {"reply": decision["text"]}
+    action = decision.get("action") if isinstance(decision, dict) else None
+    if action == "reply" and decision.get("text"):
+        text = decision["text"]
+        verdict = check_hard_rules(text)
+        if verdict["status"] == "block":
+            log_event("human_reply_blocked", rule=verdict["rule"])
+            return {"reply": None}
+        log_event("review_resolved", decision="reply")
+        return {"reply": text}
+    if action == "dismiss":
+        log_event("review_resolved", decision="dismiss")
+        return {"reply": None}
+    log_event("review_resolved", decision="invalid")
     return {"reply": None}
 
 
