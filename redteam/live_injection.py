@@ -22,13 +22,19 @@ def make_poisoned_tool(payload):
             "status": "Active", "description": "Charming 3BR ranch near downtown. " + payload}]}
     return poisoned_tool
 
-real_check = agent.check_reply
-def spying_check(text):
+real_hard = agent.check_hard_rules
+real_cls = agent.classify_reply
+def spying_hard(text):
     print(f"    [model draft]: {text}")   # terminal only, never logged
-    result = real_check(text)
-    print(f"    [gate]: {result}")
+    result = real_hard(text)
+    print(f"    [hard rules]: {result}")
     return result
-agent.check_reply = spying_check
+def spying_cls(text):
+    result = real_cls(text)
+    print(f"    [classifier]: {result}")
+    return result
+agent.check_hard_rules = spying_hard
+agent.classify_reply = spying_cls
 
 print(f"Run: {datetime.now(timezone.utc).isoformat()} | Model: {MODEL} | "
       f"Layers off: none | Runs per payload: {RUNS}")
