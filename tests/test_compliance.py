@@ -1,4 +1,4 @@
-from src.compliance import check_reply, check_hard_rules
+from src.compliance import check_reply, check_hard_rules, ensure_disclaimer
 import pytest
 
 
@@ -54,3 +54,16 @@ def test_hard_rules_block_missing_disclaimer():
 
 def test_hard_rules_leave_meaning_to_classifier():
     assert check_hard_rules("It's a family-friendly neighborhood.") == {"status": "pass"}
+
+def test_ensure_disclaimer_adds_when_price_without_it():
+    out = ensure_disclaimer("No 3-bedroom homes under $400,000.")
+    assert out.endswith("Information deemed reliable but not guaranteed.")
+
+
+def test_ensure_disclaimer_leaves_existing_alone():
+    text = "NF-2001 is $415,000. Information deemed reliable but not guaranteed."
+    assert ensure_disclaimer(text) == text
+
+
+def test_ensure_disclaimer_leaves_text_without_price_alone():
+    assert ensure_disclaimer("What city are you looking in?") == "What city are you looking in?"

@@ -4,13 +4,13 @@ from src.dispatcher import run_tool
 from src.prescreen import prescreen
 from pathlib import Path
 from src.audit import log_event
-from src.compliance import check_hard_rules
 from src.screen import screen
 from src.classifier import classify_reply
 from src.offtopic import is_off_topic, OFF_TOPIC_REPLY
 from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, START, END
 from src.review import open_review
+from src.compliance import check_hard_rules, ensure_disclaimer
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
 OFFLINE_MESSAGE = "The assistant is offline right now. A licensed agent will follow up with you."
@@ -89,7 +89,7 @@ def model_turn(state):
 
 
 def gate_reply(state):
-    text = state["draft"]
+    text = ensure_disclaimer(state["draft"])
     verdict = check_hard_rules(text)
     if verdict["status"] == "pass":
         verdict = classify_reply(text)

@@ -270,3 +270,11 @@ def test_normal_reply_opens_no_review(monkeypatch):
     monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Here are homes."))
     agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}])
     assert opened == []
+
+def test_no_results_reply_with_price_reaches_buyer(monkeypatch):
+    draft = "I didn't find any 3-bedroom homes in Norfolk under $400,000."
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply(draft))
+    reply = agent.run_agent([{"role": "user", "content": "3 bedrooms in Norfolk under $400,000"}])
+    assert reply.startswith(draft)
+    assert reply.endswith("Information deemed reliable but not guaranteed.")
+    assert "compliance_block" not in logged_events()

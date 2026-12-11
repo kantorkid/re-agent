@@ -11,7 +11,14 @@ BLOCK_RULES = {
                  "perfect for families", "young professionals"],
 }
 DISCLAIMER = "deemed reliable but not guaranteed"
+DISCLAIMER_TEXT = "Information deemed reliable but not guaranteed."
 
+
+def ensure_disclaimer(text):
+    """A price never leaves without the disclaimer: add it in code instead of blocking the reply."""
+    if "$" in text and DISCLAIMER not in text.lower():
+        return text.rstrip() + "\n\n" + DISCLAIMER_TEXT
+    return text
 def check_reply(text):
     lowered = text.lower()
     for rule, phrases in BLOCK_RULES.items():
