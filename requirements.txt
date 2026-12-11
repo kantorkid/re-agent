@@ -28,3 +28,8 @@ langgraph-sdk==0.4.16
 langchain-core==1.9.4
 langsmith==0.16.12
 meteorjson==3.13.0
+fastapi==0.167.0
+starlette==1.10.0
+uvicorn==0.56.0
+click==8.5.1
+annotated-doc==0.0.7
