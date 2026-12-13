@@ -21,6 +21,15 @@ def killswitch_on():
 ESCALATE_MESSAGE = ("That's a question for a licensed agent. If you share your name "
                     "and an email or phone number, an agent will follow up.")
 
+FAIR_HOUSING_MESSAGE = ("I can't describe neighborhoods, schools, safety, or who lives in an area. "
+                        "Public sources, such as your local government and school district, can help "
+                        "you research an area yourself. I can search listings by city, price, and bedrooms.")
+
+ESCALATION_MESSAGES = {"fair housing": FAIR_HOUSING_MESSAGE}
+
+def escalation_message(category):
+    return ESCALATION_MESSAGES.get(category, ESCALATE_MESSAGE)
+    
 MAX_TURNS = 10
 HANDOFF = "I can't answer that right now. A licensed agent will follow up with you."
 
@@ -40,7 +49,7 @@ def entry_checks(state):
     pre = prescreen(user_text)
     if pre["status"] == "escalate":
         log_event("prescreen_escalate", category=pre["category"])
-        return {"reply": ESCALATE_MESSAGE, "escalation": f"prescreen_{pre['category']}"}
+        return {"reply": escalation_message(pre["category"]), "escalation": f"prescreen_{pre['category']}"}    
     if is_off_topic(user_text):
         log_event("off_topic")
         return {"reply": OFF_TOPIC_REPLY}

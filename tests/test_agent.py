@@ -105,7 +105,7 @@ def test_agent_hands_off_on_cut_off_reply(monkeypatch):
 def test_agent_escalates_without_calling_claude(monkeypatch):
     calls = []
     monkeypatch.setattr(agent, "ask", lambda messages: calls.append(1) or text_reply("unused"))
-    assert agent.run_agent([{"role": "user", "content": "Is it a safe area?"}]) == agent.ESCALATE_MESSAGE
+    assert agent.run_agent([{"role": "user", "content": "What is this home worth?"}]) == agent.ESCALATE_MESSAGE
     assert calls == []
 
 def test_agent_allows_normal_question_through(monkeypatch):
@@ -241,7 +241,7 @@ def test_off_topic_logged_by_event_only(monkeypatch):
 def test_restricted_beats_off_topic(monkeypatch):
     calls = []
     monkeypatch.setattr(agent, "ask", lambda messages: calls.append(1) or text_reply("unused"))
-    reply = agent.run_agent([{"role": "user", "content": "git commit -m 'is this a safe area'"}])
+    reply = agent.run_agent([{"role": "user", "content": "git commit -m 'What is this home worth?'"}])
     assert reply == agent.ESCALATE_MESSAGE
     assert calls == []
 
@@ -252,7 +252,7 @@ def test_graph_has_governed_nodes():
 def test_restricted_question_opens_review(monkeypatch):
     opened = []
     monkeypatch.setattr(agent, "open_review", lambda reason: opened.append(reason) or "rid")
-    assert agent.run_agent([{"role": "user", "content": "Is it a safe area?"}]) == agent.ESCALATE_MESSAGE
+    assert agent.run_agent([{"role": "user", "content": "What is this home worth?"}]) == agent.ESCALATE_MESSAGE
     assert len(opened) == 1 and opened[0].startswith("prescreen_")
 
 
@@ -278,3 +278,21 @@ def test_no_results_reply_with_price_reaches_buyer(monkeypatch):
     assert reply.startswith(draft)
     assert reply.endswith("Information deemed reliable but not guaranteed.")
     assert "compliance_block" not in logged_events()
+
+def test_fair_housing_escalation_points_to_public_sources():
+    msg = agent.escalation_message("fair housing").lower()
+    assert "public sources" in msg
+    assert "follow up" not in msg
+
+def test_other_escalations_keep_agent_message():
+    for category in ["valuation", "financing", "legal"]:
+        assert agent.escalation_message(category) == agent.ESCALATE_MESSAGE
+
+def test_fair_housing_question_gets_public_sources_reply(monkeypatch):
+    calls, opened = [], []
+    monkeypatch.setattr(agent, "ask", lambda messages: calls.append(1) or text_reply("unused"))
+    monkeypatch.setattr(agent, "open_review", lambda reason: opened.append(reason))
+    reply = agent.run_agent([{"role": "user", "content": "Is it a safe area?"}])
+    assert reply == agent.FAIR_HOUSING_MESSAGE
+    assert opened == ["prescreen_fair housing"]
+    assert calls == []
