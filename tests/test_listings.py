@@ -2,16 +2,18 @@ from src.listings import load_listings, get_listing, search_listings, get_last_u
 from datetime import datetime, timezone, timedelta
 from src import listings
 import pytest
+import json
+from pathlib import Path
 
 def test_load_listings_returns_all_14():
     assert len(load_listings()) == 14
 
 def test_get_listing_finds_vb1001():
-    assert get_listing("VB-1001")["address"] == "2412 Seaboard Ave"
+    assert get_listing("VB-1001")["address"] == "2412 Example Ln"
 
 def test_get_listing_return_pt4003():
-    assert get_listing("PT-4003")["address"] == "4412 Victory Blvd"
-
+    assert get_listing("PT-4003")["address"] == "4412 Demo Blvd"
+    
 def test_get_listing_return_None():
     assert get_listing("asdkflj") is None
 
@@ -68,3 +70,13 @@ def test_mock_mode_refuses_non_mock_source(monkeypatch):
                         lambda: {"source": "rein", "last_updated": "2026-11-27T02:00:00+00:00", "listings": []})
     with pytest.raises(RuntimeError):
         listings.get_last_updated()
+
+ROOT = Path(__file__).resolve().parent.parent
+MARKERS = ("Example", "Demo", "Sample")
+
+@pytest.mark.parametrize("rel", ["data/listings.json", "tests/fixtures/listings.json"])
+def test_every_mock_address_is_fictional(rel):
+    dataset = json.loads((ROOT / rel).read_text())
+    assert dataset["source"] == "mock"
+    for listing in dataset["listings"]:
+        assert any(m in listing["address"] for m in MARKERS), listing["id"]
