@@ -47,3 +47,8 @@ def test_classifier_has_room_to_think():
     seen = []
     classify_reply("x", fake_client('{"verdict": "PASS", "category": "none"}', seen=seen))
     assert seen[0]["max_tokens"] >= 300
+
+def test_area_referral_category_is_kept():
+    result = classify_reply("x", fake_client('{"verdict": "BLOCK", "category": "area_referral"}'))
+    assert result == {"status": "block", "rule": "classifier_area_referral"}
+

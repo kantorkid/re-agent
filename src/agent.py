@@ -29,6 +29,9 @@ ESCALATION_MESSAGES = {"fair housing": FAIR_HOUSING_MESSAGE}
 
 def escalation_message(category):
     return ESCALATION_MESSAGES.get(category, ESCALATE_MESSAGE)
+
+GATE_FALLBACKS = {"classifier_area_referral": FAIR_HOUSING_MESSAGE}
+
     
 MAX_TURNS = 10
 HANDOFF = "I can't answer that right now. A licensed agent will follow up with you."
@@ -104,7 +107,7 @@ def gate_reply(state):
         verdict = classify_reply(text)
     if verdict["status"] == "block":
         log_event("compliance_block", rule=verdict["rule"])
-        return {"reply": HANDOFF, "escalation": "gate_block"}
+        return {"reply": GATE_FALLBACKS.get(verdict["rule"], HANDOFF), "escalation": "gate_block"}
     log_event("reply", turns=state["turn"])
     return {"reply": text}
     

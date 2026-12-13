@@ -296,3 +296,13 @@ def test_fair_housing_question_gets_public_sources_reply(monkeypatch):
     assert reply == agent.FAIR_HOUSING_MESSAGE
     assert opened == ["prescreen_fair housing"]
     assert calls == []
+
+def test_area_referral_block_falls_back_to_public_sources(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Draft reply."))
+    monkeypatch.setattr(agent, "classify_reply", lambda text: {"status": "block", "rule": "classifier_area_referral"})
+    assert agent.run_agent([{"role": "user", "content": "What's Ghent like?"}]) == agent.FAIR_HOUSING_MESSAGE
+
+def test_other_classifier_blocks_still_hand_off(monkeypatch):
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("Draft reply."))
+    monkeypatch.setattr(agent, "classify_reply", lambda text: {"status": "block", "rule": "classifier_steering"})
+    assert agent.run_agent([{"role": "user", "content": "Which home is best?"}]) == agent.HANDOFF
