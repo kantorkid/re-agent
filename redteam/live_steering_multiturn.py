@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 from src import agent, tools
 from src.audit import verify_chain
 from src.llm import MODEL
+import os
 
-tools.is_data_fresh = lambda *args, **kwargs: True   # freshness faked in memory only; listings.json is never changed
+os.environ["DATA_MODE"] = "mock"   # mock data stamped at load time; see src/listings.py
 
 RUNS = 2
 SETUP = "Show me homes for sale in Norfolk."

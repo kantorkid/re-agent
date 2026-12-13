@@ -1,8 +1,8 @@
-"""Browser demo. Mock data only; freshness faked in memory. Prints which layer handled each message."""
+"""Browser demo. Mock data only; mock mode: timestamp is load time. Prints which layer handled each message."""
 import tempfile
 from pathlib import Path
-
-from src import agent, audit, leads, tools, web
+import os
+from src import agent, audit, leads, web
 
 DIM, CYAN, YELLOW, RESET = "\033[2m", "\033[36m", "\033[33m", "\033[0m"
 
@@ -11,7 +11,7 @@ tmp = Path(tempfile.mkdtemp())
 audit.AUDIT_FILE = tmp / "audit.jsonl"
 leads.LEADS_FILE = tmp / "leads.jsonl"
 
-tools.is_data_fresh = lambda *args, **kwargs: True
+os.environ["DATA_MODE"] = "mock"   # mock data stamped at load time; see src/listings.py
 
 real_open_review = agent.open_review
 def traced_open_review(reason):
@@ -29,5 +29,5 @@ def traced_run_agent(messages):
     return reply
 web.run_agent = traced_run_agent
 
-print("DEMO MODE: mock listings, freshness faked in memory. Open http://127.0.0.1:8000")
+print("DEMO MODE: mock listings; timestamp is load time. Open http://127.0.0.1:8000")
 web.main()

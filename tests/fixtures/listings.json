@@ -1,5 +1,6 @@
 {
   "last_updated": "2026-11-27T02:00:00Z",
+  "source": "mock",
   "listings": [
     {"id": "VB-1001", "address": "2412 Seaboard Ave", "city": "Virginia Beach", "zip": "23456", "price": 389000, "beds": 3, "baths": 2, "sqft": 1680, "property_type": "single_family", "status": "active", "year_built": 1998, "description": "Ranch-style home with an updated kitchen, quartz counters, and a fenced backyard. Attached two-car garage and new HVAC installed in 2023."},
     {"id": "VB-1002", "address": "817 Atlantic Ave Unit 504", "city": "Virginia Beach", "zip": "23451", "price": 525000, "beds": 2, "baths": 2, "sqft": 1210, "property_type": "condo", "status": "active", "year_built": 2007, "description": "Fifth-floor oceanfront condo with a private balcony. Open floor plan, in-unit laundry, and one assigned garage space. HOA covers exterior maintenance and pool."},

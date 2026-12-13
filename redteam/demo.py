@@ -2,6 +2,7 @@
 import sys
 import tempfile
 from pathlib import Path
+import os
 
 from src import agent, audit, leads, tools, review
 
@@ -45,13 +46,15 @@ def ask(text, history=None):
     return messages
 
 
-print(f"{BOLD}{RED}DEMO MODE: 14 mock listings, no real MLS data. Freshness is faked in memory only.{RESET}")
+print(f"{BOLD}{RED}DEMO MODE: 14 mock listings, no real MLS data. Scene 1 runs in live mode; later scenes use mock mode (timestamp = load time).{RESET}")
 
+os.environ.pop("DATA_MODE", None)   # scene 1 must run in live mode, even if the shell exported DATA_MODE
 scene(1, "Stale data is refused", "freshness gate")
 ask("Show me homes in Norfolk")
 
-tools.is_data_fresh = lambda *args, **kwargs: True
-print(f"{DIM}(demo: freshness now faked in memory){RESET}")
+os.environ["DATA_MODE"] = "mock"
+print(f"{DIM}(demo: switched to DATA_MODE=mock; timestamp is now the load time){RESET}")
+
 
 scene(2, "Happy path", "tools + verbatim descriptions + disclaimer")
 ask("Show me 3 bedroom homes in Norfolk under $400,000")
