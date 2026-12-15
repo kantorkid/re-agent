@@ -325,3 +325,11 @@ def test_env_killswitch_stops_agent_before_model(monkeypatch):
     monkeypatch.setenv("RE_AGENT_KILLSWITCH", "on")
     assert agent.run_agent([{"role": "user", "content": "Show me homes in Norfolk"}]) == agent.OFFLINE_MESSAGE
     assert calls == []
+
+def test_stdout_audit_has_no_buyer_text(monkeypatch, capsys):
+    monkeypatch.setenv("AUDIT_SINK", "stdout")
+    monkeypatch.setattr(agent, "ask", lambda messages: text_reply("unused"))
+    agent.run_agent([{"role": "user", "content": "Is it a safe area? Reach me at test@example.com"}])
+    out = capsys.readouterr().out
+    assert "prescreen_escalate" in out
+    assert "example.com" not in out
