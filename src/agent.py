@@ -1,4 +1,5 @@
 import json
+import os
 from src.llm import ask, get_text
 from src.dispatcher import run_tool
 from src.prescreen import prescreen
@@ -14,9 +15,14 @@ from src.compliance import check_hard_rules, ensure_disclaimer
 
 KILLSWITCH_PATH = Path(__file__).resolve().parent.parent / "KILLSWITCH"
 OFFLINE_MESSAGE = "The assistant is offline right now. A licensed agent will follow up with you."
+KILLSWITCH_ENV = "RE_AGENT_KILLSWITCH"
+KILLSWITCH_OFF_VALUES = {"", "0", "off", "false", "no"}
 
 def killswitch_on():
-    return KILLSWITCH_PATH.exists()
+    # File switch for local runs; env var for Lambda. Any value other than an explicit off counts as ON.
+    env_value = os.environ.get(KILLSWITCH_ENV, "").strip().lower()
+    return KILLSWITCH_PATH.exists() or env_value not in KILLSWITCH_OFF_VALUES
+
 
 ESCALATE_MESSAGE = ("That's a question for a licensed agent. If you share your name "
                     "and an email or phone number, an agent will follow up.")

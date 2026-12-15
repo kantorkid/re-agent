@@ -1,6 +1,11 @@
 import pytest
 from src import leads, agent, audit, listings
 from pathlib import Path
+import pytest
+
+@pytest.fixture(autouse=True)
+def no_env_killswitch(monkeypatch):
+    monkeypatch.delenv("RE_AGENT_KILLSWITCH", raising=False)
 
 @pytest.fixture(autouse=True)
 def no_real_killswitch(monkeypatch, tmp_path):
