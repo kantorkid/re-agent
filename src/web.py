@@ -1,9 +1,9 @@
-import uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from src.agent import run_agent
+from src.sessions import MemorySessionStore
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -13,7 +13,7 @@ SESSION_LIMIT_REPLY = "This chat has reached its limit. A licensed agent can hel
 PAGE = Path(__file__).parent / "static" / "index.html"
 
 app = FastAPI()
-SESSIONS = {}
+STORE = MemorySessionStore()
 
 
 class ChatIn(BaseModel):
@@ -29,14 +29,12 @@ def page():
 
 @app.post("/session")
 def new_session():
-    session_id = str(uuid.uuid4())
-    SESSIONS[session_id] = []
-    return {"session_id": session_id}
+    return {"session_id": STORE.create()}
 
 
 @app.post("/chat")
 def chat(body: ChatIn):
-    messages = SESSIONS.get(body.session_id)
+    messages = STORE.get(body.session_id)
     if messages is None:
         raise HTTPException(status_code=404, detail="unknown session")
     buyer_turns = sum(1 for m in messages if m["role"] == "user" and isinstance(m["content"], str))
@@ -45,6 +43,7 @@ def chat(body: ChatIn):
     messages.append({"role": "user", "content": body.message})
     reply = run_agent(messages)
     messages.append({"role": "assistant", "content": reply})
+    STORE.save(body.session_id, messages)
     return {"reply": reply}
 
 

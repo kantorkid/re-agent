@@ -78,3 +78,12 @@ def test_page_renders_replies_as_text():
 
 def test_server_binds_localhost_only():
     assert web.HOST == "127.0.0.1"
+
+def test_chat_saves_history_through_store(monkeypatch):
+    monkeypatch.setattr(web, "run_agent", lambda messages: "Here are homes.")
+    sid = new_session()
+    client.post("/chat", json={"session_id": sid, "message": "Homes in Norfolk?"})
+    assert web.STORE.get(sid) == [
+        {"role": "user", "content": "Homes in Norfolk?"},
+        {"role": "assistant", "content": "Here are homes."},
+    ]
