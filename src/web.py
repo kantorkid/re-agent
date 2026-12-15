@@ -1,9 +1,10 @@
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from src.agent import run_agent
 from src.sessions import MemorySessionStore
+from src.ratelimit import MemoryRateLimiter
 
 HOST = "127.0.0.1"
 PORT = 8000
@@ -15,6 +16,21 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 app = FastAPI()
 STORE = MemorySessionStore()
 
+SESSIONS_PER_HOUR = 10
+CHATS_PER_MINUTE = 10
+RATE_LIMIT_DETAIL = "Too many requests. Please wait a moment and try again."
+LIMITER = MemoryRateLimiter()
+
+
+def client_ip(request: Request):
+    # Direct peer only; forwarded headers are spoofable. Behind CloudFront this
+    # becomes CloudFront's viewer-IP header, trusted only once the origin is locked to CloudFront.
+    return request.client.host if request.client else "unknown"
+
+
+def enforce(scope, request, limit, window_seconds):
+    if not LIMITER.allow(f"{scope}:{client_ip(request)}", limit, window_seconds):
+        raise HTTPException(status_code=429, detail=RATE_LIMIT_DETAIL)
 
 class ChatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -28,12 +44,14 @@ def page():
 
 
 @app.post("/session")
-def new_session():
+def new_session(request: Request):
+    enforce("session", request, SESSIONS_PER_HOUR, 3600)
     return {"session_id": STORE.create()}
 
 
 @app.post("/chat")
-def chat(body: ChatIn):
+def chat(body: ChatIn, request: Request):
+    enforce("chat", request, CHATS_PER_MINUTE, 60)
     messages = STORE.get(body.session_id)
     if messages is None:
         raise HTTPException(status_code=404, detail="unknown session")

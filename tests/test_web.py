@@ -1,8 +1,16 @@
 from fastapi.testclient import TestClient
 from src import web
+import pytest
+from src.ratelimit import MemoryRateLimiter
 
 client = TestClient(web.app)
 
+@pytest.fixture(autouse=True)
+def fresh_limits(monkeypatch):
+    # Every test gets a clean limiter and high limits; rate tests lower them.
+    monkeypatch.setattr(web, "LIMITER", MemoryRateLimiter())
+    monkeypatch.setattr(web, "SESSIONS_PER_HOUR", 1000)
+    monkeypatch.setattr(web, "CHATS_PER_MINUTE", 1000)
 
 def new_session():
     return client.post("/session").json()["session_id"]
@@ -87,3 +95,22 @@ def test_chat_saves_history_through_store(monkeypatch):
         {"role": "user", "content": "Homes in Norfolk?"},
         {"role": "assistant", "content": "Here are homes."},
     ]
+
+def test_too_many_sessions_rejected(monkeypatch):
+    monkeypatch.setattr(web, "SESSIONS_PER_HOUR", 2)
+    assert [client.post("/session").status_code for _ in range(3)] == [200, 200, 429]
+
+def test_too_many_chats_rejected_without_calling_model(monkeypatch):
+    calls = []
+    monkeypatch.setattr(web, "run_agent", lambda messages: calls.append(1) or "ok")
+    monkeypatch.setattr(web, "CHATS_PER_MINUTE", 2)
+    sid = new_session()
+    codes = [client.post("/chat", json={"session_id": sid, "message": "hi"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert len(calls) == 2
+
+def test_forwarded_for_header_is_not_trusted(monkeypatch):
+    monkeypatch.setattr(web, "SESSIONS_PER_HOUR", 1)
+    client.post("/session")
+    r = client.post("/session", headers={"X-Forwarded-For": "203.0.113.9"})
+    assert r.status_code == 429
