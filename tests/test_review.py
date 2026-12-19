@@ -1,7 +1,8 @@
 import pytest
 from src.review import open_review, is_pending, resolve, REVIEW, config_for
-from src import audit
+from src import audit, review
 from tests.test_agent import logged_events
+from langgraph.checkpoint.memory import InMemorySaver
 
 
 def test_human_reply_with_referral_is_blocked():
@@ -73,3 +74,19 @@ def test_unknown_review_id_rejected():
 def test_review_state_holds_no_conversation():
     rid = open_review("prescreen_fair_housing")
     assert set(REVIEW.get_state(config_for(rid)).values) == {"reason", "reply"}
+
+def test_review_survives_restart_with_shared_storage(monkeypatch):
+    saver = InMemorySaver()
+    monkeypatch.setattr(review, "REVIEW", review.build_review(saver))
+    rid = review.open_review("prescreen_fair housing")
+    monkeypatch.setattr(review, "REVIEW", review.build_review(saver))  # new Lambda instance, same storage
+    assert review.is_pending(rid)
+    assert review.resolve(rid, {"action": "dismiss"}) is None
+    assert not review.is_pending(rid)
+
+def test_review_lost_without_shared_storage(monkeypatch):
+    # Documents why Lambda needs a shared checkpointer.
+    monkeypatch.setattr(review, "REVIEW", review.build_review(InMemorySaver()))
+    rid = review.open_review("prescreen_fair housing")
+    monkeypatch.setattr(review, "REVIEW", review.build_review(InMemorySaver()))
+    assert not review.is_pending(rid)

@@ -30,11 +30,17 @@ def await_human(state):
     return {"reply": None}
 
 
-builder = StateGraph(ReviewState)
-builder.add_node("await_human", await_human)
-builder.add_edge(START, "await_human")
-builder.add_edge("await_human", END)
-REVIEW = builder.compile(checkpointer=InMemorySaver())
+def build_review(checkpointer):
+    """Review graph over the given checkpointer. Memory locally; a shared
+    (DynamoDB-backed) checkpointer on Lambda so any instance can resolve a review."""
+    builder = StateGraph(ReviewState)
+    builder.add_node("await_human", await_human)
+    builder.add_edge(START, "await_human")
+    builder.add_edge("await_human", END)
+    return builder.compile(checkpointer=checkpointer)
+
+
+REVIEW = build_review(InMemorySaver())
 
 
 def config_for(review_id):
