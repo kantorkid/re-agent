@@ -1,4 +1,5 @@
 import pytest
+from moto import mock_aws
 from src import leads, agent, audit, listings
 from pathlib import Path
 
@@ -35,3 +36,13 @@ FIXTURE_LISTINGS = Path(__file__).parent / "fixtures" / "listings.json"
 @pytest.fixture(autouse=True)
 def fixture_listings(monkeypatch):
     monkeypatch.setattr(listings, "DATA_PATH", FIXTURE_LISTINGS)
+
+@pytest.fixture
+def fake_aws(monkeypatch):
+    """moto in memory, fake credentials, real profile removed: tests can never reach the real account."""
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    with mock_aws():
+        yield

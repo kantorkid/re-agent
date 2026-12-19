@@ -1,25 +1,17 @@
 import boto3
 import pytest
-from moto import mock_aws
 from src.sessions import MemorySessionStore, DynamoSessionStore
 
 
 @pytest.fixture
-def dynamo_table(monkeypatch):
-    # Fake credentials so a test can never touch the real account.
-    monkeypatch.delenv("AWS_PROFILE", raising=False)
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
-    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
-    with mock_aws():
-        db = boto3.resource("dynamodb", region_name="us-east-1")
-        table = db.create_table(
-            TableName="re-agent-sessions",
-            KeySchema=[{"AttributeName": "session_id", "KeyType": "HASH"}],
-            AttributeDefinitions=[{"AttributeName": "session_id", "AttributeType": "S"}],
-            BillingMode="PAY_PER_REQUEST",
-        )
-        yield table
+def dynamo_table(fake_aws):
+    db = boto3.resource("dynamodb", region_name="us-east-1")
+    return db.create_table(
+        TableName="re-agent-sessions",
+        KeySchema=[{"AttributeName": "session_id", "KeyType": "HASH"}],
+        AttributeDefinitions=[{"AttributeName": "session_id", "AttributeType": "S"}],
+        BillingMode="PAY_PER_REQUEST",
+    )
 
 
 @pytest.fixture(params=["memory", "dynamo"])
