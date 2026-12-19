@@ -33,3 +33,4 @@ starlette==1.10.0
 uvicorn==0.56.0
 click==8.5.1
 annotated-doc==0.0.7
+boto3==1.45.5
