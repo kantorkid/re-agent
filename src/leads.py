@@ -14,7 +14,19 @@ class FileLeadStore:
         with open(LEADS_FILE, "a") as f:
             f.write(json.dumps(lead) + "\n")
 
+class DynamoLeadStore:
+    """Write-only and append-only: put() is the only method, and a lead_id can never
+    be written twice. The Lambda role gets PutItem on this table and nothing else."""
 
+    def __init__(self, table):
+        self._table = table
+
+    def put(self, lead):
+        self._table.put_item(
+            Item=lead,
+            ConditionExpression="attribute_not_exists(lead_id)",
+        )
+        
 STORE = FileLeadStore()
 
 
