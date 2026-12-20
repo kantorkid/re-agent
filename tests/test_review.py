@@ -1,4 +1,4 @@
-import pytest
+import pytest, boto3
 from src.review import open_review, is_pending, resolve, REVIEW, config_for
 from src import audit, review
 from tests.test_agent import logged_events
@@ -90,3 +90,48 @@ def test_review_lost_without_shared_storage(monkeypatch):
     rid = review.open_review("prescreen_fair housing")
     monkeypatch.setattr(review, "REVIEW", review.build_review(InMemorySaver()))
     assert not review.is_pending(rid)
+
+@pytest.fixture
+def review_table(fake_aws):
+    db = boto3.resource("dynamodb", region_name="us-east-1")
+    db.create_table(
+        TableName="re-agent-reviews",
+        KeySchema=[
+            {"AttributeName": "PK", "KeyType": "HASH"},
+            {"AttributeName": "SK", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "PK", "AttributeType": "S"},
+            {"AttributeName": "SK", "AttributeType": "S"},
+        ],
+        BillingMode="PAY_PER_REQUEST",
+    )
+    return "re-agent-reviews"
+
+
+def test_review_survives_restart_on_dynamodb(monkeypatch, review_table):
+    monkeypatch.setattr(review, "REVIEW", review.build_review(review.dynamo_checkpointer(review_table)))
+    rid = review.open_review("prescreen_fair housing")
+    # A second Lambda instance: new graph, new checkpointer, same table.
+    monkeypatch.setattr(review, "REVIEW", review.build_review(review.dynamo_checkpointer(review_table)))
+    assert review.is_pending(rid)
+    assert review.resolve(rid, {"action": "dismiss"}) is None
+    assert not review.is_pending(rid)
+
+
+def test_resolved_review_cannot_be_replayed_on_another_instance(monkeypatch, review_table):
+    monkeypatch.setattr(review, "REVIEW", review.build_review(review.dynamo_checkpointer(review_table)))
+    rid = review.open_review("prescreen_fair housing")
+    review.resolve(rid, {"action": "dismiss"})
+    monkeypatch.setattr(review, "REVIEW", review.build_review(review.dynamo_checkpointer(review_table)))
+    with pytest.raises(ValueError):
+        review.resolve(rid, {"action": "reply", "text": "An agent will call you."})
+
+def test_resolved_review_cannot_be_replayed_on_another_instance(monkeypatch, review_table):
+    monkeypatch.setattr(review, "REVIEW", review.build_review(review.dynamo_checkpointer(review_table)))
+    rid = review.open_review("prescreen_fair housing")
+    review.resolve(rid, {"action": "dismiss"})
+    monkeypatch.setattr(review, "REVIEW", review.build_review(review.dynamo_checkpointer(review_table)))
+    assert review.REVIEW.get_state(review.config_for(rid)).values.get("reason") == "prescreen_fair housing"   # B sees it
+    with pytest.raises(ValueError):
+        review.resolve(rid, {"action": "reply", "text": "An agent will call you."})

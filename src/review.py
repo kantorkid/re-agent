@@ -39,6 +39,14 @@ def build_review(checkpointer):
     builder.add_edge("await_human", END)
     return builder.compile(checkpointer=checkpointer)
 
+REVIEW_TTL_SECONDS = 30 * 24 * 3600   # review items hold no conversation text; expire after 30 days
+
+
+def dynamo_checkpointer(table_name, region_name="us-east-1"):
+    """Shared checkpointer for Lambda: any instance can resolve any review."""
+    from langgraph_checkpoint_aws import DynamoDBSaver
+    return DynamoDBSaver(table_name=table_name, region_name=region_name, ttl_seconds=REVIEW_TTL_SECONDS)
+
 
 REVIEW = build_review(InMemorySaver())
 
