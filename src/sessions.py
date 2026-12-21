@@ -1,11 +1,25 @@
 """Conversation history storage. Memory store for dev and tests; a DynamoDB store
-with the same three methods will back the Lambda deploy."""
-import copy
-import uuid
+with the same three methods backs the Lambda deploy. Both keep history as plain
+JSON, so dev and tests behave exactly like production."""
 import json
 import time
+import uuid
 
 SESSION_TTL_SECONDS = 24 * 3600
+
+
+def _jsonable(o):
+    """json default: SDK content blocks (pydantic models) -> the plain dicts the API accepts back.
+    Anything else is still an error, so unexpected objects are never stored silently."""
+    dump = getattr(o, "model_dump", None)
+    if callable(dump):
+        return dump(mode="json", exclude_none=True)
+    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+
+
+def to_json(messages):
+    return json.dumps(messages, default=_jsonable)
+
 
 class MemorySessionStore:
     def __init__(self):
@@ -13,15 +27,16 @@ class MemorySessionStore:
 
     def create(self):
         sid = str(uuid.uuid4())
-        self._data[sid] = []
+        self._data[sid] = "[]"
         return sid
 
     def get(self, sid):
-        messages = self._data.get(sid)
-        return None if messages is None else copy.deepcopy(messages)
+        raw = self._data.get(sid)
+        return None if raw is None else json.loads(raw)
 
     def save(self, sid, messages):
-        self._data[sid] = copy.deepcopy(messages)
+        self._data[sid] = to_json(messages)
+
 
 class DynamoSessionStore:
     """Same contract as MemorySessionStore. History is stored as a JSON string;
@@ -47,5 +62,5 @@ class DynamoSessionStore:
 
     def save(self, sid, messages):
         self._table.put_item(
-            Item={"session_id": sid, "messages": json.dumps(messages), "expires_at": self._expiry()}
+            Item={"session_id": sid, "messages": to_json(messages), "expires_at": self._expiry()}
         )
