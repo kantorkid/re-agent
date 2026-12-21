@@ -120,3 +120,11 @@ def test_amenity_wording_allowed_people_wording_blocked(text, ok):
     else:
         with pytest.raises(ValueError, match="people or neighborhoods"):
             mockgen.validate(ds)
+
+
+def test_generated_file_is_marked_so_its_real_timestamp_is_used():
+    assert mockgen.evolve(SEED, T0, random.Random(0))["generator"] == "mockgen"
+
+
+def test_generated_file_is_marked_so_its_real_timestamp_is_used():
+    assert mockgen.evolve(SEED, T0, random.Random(0))["generator"] == "mockgen"

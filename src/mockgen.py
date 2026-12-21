@@ -167,5 +167,5 @@ def evolve(dataset, now, rng):
         while len(chip_matches(out, city, max_price, min_beds)) < need:
             out.append(new_listing(rng, out, retired, city, max_price, min_beds))
 
-    return validate({"source": "mock", "last_updated": now.isoformat(),
+    return validate({"source": "mock", "generator": "mockgen", "last_updated": now.isoformat(),
                      "retired_ids": sorted(retired), "listings": out})
