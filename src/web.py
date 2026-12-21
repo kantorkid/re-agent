@@ -1,6 +1,8 @@
+import hmac
+import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from src.agent import run_agent
 from src.sessions import MemorySessionStore
@@ -22,12 +24,32 @@ RATE_LIMIT_DETAIL = "Too many requests. Please wait a moment and try again."
 LIMITER = MemoryRateLimiter()
 
 
+ORIGIN_SECRET_ENV = "ORIGIN_VERIFY_SECRET"
+
+def origin_secret():
+    return os.environ.get(ORIGIN_SECRET_ENV, "")
+
+def viewer_ip(header):
+    """'IP:port' from CloudFront-Viewer-Address -> IP. rsplit keeps IPv6 colons."""
+    return header.rsplit(":", 1)[0].strip() if ":" in header else ""
+
+@app.middleware("http")
+async def require_cloudfront(request: Request, call_next):
+    secret = origin_secret()
+    if secret:
+        sent = request.headers.get("x-origin-verify", "")
+        viewer = viewer_ip(request.headers.get("cloudfront-viewer-address", ""))
+        if not hmac.compare_digest(sent.encode(), secret.encode()) or not viewer:
+            return JSONResponse({"detail": "forbidden"}, status_code=403)
+    return await call_next(request)
+
 def client_ip(request: Request):
-    # Direct peer only; forwarded headers are spoofable. Behind CloudFront this
-    # becomes CloudFront's viewer-IP header, trusted only once the origin is locked to CloudFront.
+    # Forwarded headers are spoofable. Behind CloudFront, trust its viewer-IP header
+    # only after the middleware has verified the origin secret; otherwise use the direct peer.
+    if origin_secret():
+        return viewer_ip(request.headers["cloudfront-viewer-address"])
     return request.client.host if request.client else "unknown"
-
-
+    
 def enforce(scope, request, limit, window_seconds):
     if not LIMITER.allow(f"{scope}:{client_ip(request)}", limit, window_seconds):
         raise HTTPException(status_code=429, detail=RATE_LIMIT_DETAIL)
