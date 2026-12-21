@@ -1,4 +1,4 @@
-import pytest
+import pytest, socket
 from moto import mock_aws
 from src import leads, agent, audit, listings
 from pathlib import Path
@@ -46,3 +46,17 @@ def fake_aws(monkeypatch):
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     with mock_aws():
         yield
+
+@pytest.fixture(autouse=True)
+def no_real_anthropic(monkeypatch):
+    """No test may open a network connection, even if code bypasses make_client()."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("src.config.load_dotenv", lambda: None)
+    real_connect = socket.socket.connect
+
+    def refuse(self, address, *a, **kw):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            raise RuntimeError(f"test attempted a real network connection to {address}")
+        return real_connect(self, address, *a, **kw)
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
