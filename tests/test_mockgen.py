@@ -124,3 +124,22 @@ def test_amenity_wording_allowed_people_wording_blocked(text, ok):
 
 def test_generated_file_is_marked_so_its_real_timestamp_is_used():
     assert mockgen.evolve(SEED, T0, random.Random(0))["generator"] == "mockgen"
+
+
+import csv
+from pathlib import Path
+
+PORTFOLIO_PHOTOS = Path.home() / "Projects/jakekantor.io/assets/listing-photos"
+
+
+def test_photo_pool_is_exactly_the_published_set():
+    assert sorted(n for r in mockgen.PHOTO_RANGES.values() for n in r) == list(range(1, 28))
+
+
+def test_photo_types_match_provenance():
+    path = PORTFOLIO_PHOTOS / "PROVENANCE.csv"
+    if not path.exists():
+        pytest.skip("portfolio repo not checked out next to this one")
+    rows = list(csv.DictReader(open(path)))
+    assert all(int(r["file"][1:3]) in mockgen.PHOTO_RANGES[r["type"]] for r in rows)
+    assert len(rows) == sum(len(r) for r in mockgen.PHOTO_RANGES.values())

@@ -12,9 +12,9 @@ import re
 from datetime import datetime, timedelta
 
 PHOTO_RANGES = {                     # photo pool in the portfolio repo: assets/listing-photos/pNN.jpg
-    "single_family": range(1, 19),
-    "townhouse": range(19, 25),
-    "condo": range(25, 31),
+    "single_family": range(1, 20),
+    "townhouse": range(20, 25),
+    "condo": range(25, 28),
 }
 
 CITIES = {
