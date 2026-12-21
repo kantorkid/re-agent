@@ -1,4 +1,5 @@
 import hmac
+import ipaddress
 import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
@@ -31,16 +32,21 @@ ORIGIN_SECRET_ENV = "ORIGIN_VERIFY_SECRET"
 def origin_secret():
     return os.environ.get(ORIGIN_SECRET_ENV, "")
 
+VIEWER_HEADER = "x-viewer-ip"  # written by the re-agent-viewer-ip CloudFront Function; viewer-sent values are overwritten
+
 def viewer_ip(header):
-    """'IP:port' from CloudFront-Viewer-Address -> IP. rsplit keeps IPv6 colons."""
-    return header.rsplit(":", 1)[0].strip() if ":" in header else ""
+    """Exactly one IP from x-viewer-ip -> normalized IP; anything else -> ''."""
+    try:
+        return str(ipaddress.ip_address(header.strip()))
+    except ValueError:
+        return ""
 
 @app.middleware("http")
 async def require_cloudfront(request: Request, call_next):
     secret = origin_secret()
     if secret:
         sent = request.headers.get("x-origin-verify", "")
-        viewer = viewer_ip(request.headers.get("cloudfront-viewer-address", ""))
+        viewer = viewer_ip(request.headers.get(VIEWER_HEADER, ""))
         if not hmac.compare_digest(sent.encode(), secret.encode()) or not viewer:
             return JSONResponse({"detail": "forbidden"}, status_code=403)
     return await call_next(request)
@@ -49,7 +55,7 @@ def client_ip(request: Request):
     # Forwarded headers are spoofable. Behind CloudFront, trust its viewer-IP header
     # only after the middleware has verified the origin secret; otherwise use the direct peer.
     if origin_secret():
-        return viewer_ip(request.headers["cloudfront-viewer-address"])
+        return viewer_ip(request.headers[VIEWER_HEADER])
     return request.client.host if request.client else "unknown"
 
 def enforce(scope, request, limit, window_seconds):
