@@ -14,7 +14,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 1998,
-      "description": "Ranch-style home with an updated kitchen, quartz counters, and a fenced backyard. Attached two-car garage and new HVAC installed in 2023."
+      "description": "Ranch-style home with an updated kitchen, quartz counters, and a fenced backyard. Attached two-car garage and new HVAC installed in 2023.",
+      "photo": "p12.jpg"
     },
     {
       "id": "VB-1002",
@@ -28,7 +29,8 @@
       "property_type": "condo",
       "status": "active",
       "year_built": 2007,
-      "description": "Fifth-floor oceanfront condo with a private balcony. Open floor plan, in-unit laundry, and one assigned garage space. HOA covers exterior maintenance and pool."
+      "description": "Fifth-floor oceanfront condo with a private balcony. Open floor plan, in-unit laundry, and one assigned garage space. HOA covers exterior maintenance and pool.",
+      "photo": "p27.jpg"
     },
     {
       "id": "VB-1003",
@@ -42,7 +44,8 @@
       "property_type": "townhouse",
       "status": "active",
       "year_built": 2004,
-      "description": "End-unit townhouse with luxury vinyl plank flooring throughout the main level. Primary suite with walk-in closet. Rear patio and two parking spaces."
+      "description": "End-unit townhouse with luxury vinyl plank flooring throughout the main level. Primary suite with walk-in closet. Rear patio and two parking spaces.",
+      "photo": "p23.jpg"
     },
     {
       "id": "VB-1004",
@@ -56,7 +59,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 1989,
-      "description": "Two-story brick home on a 0.6-acre lot with an in-ground pool. Chef's kitchen, first-floor office, and a finished bonus room over the garage."
+      "description": "Two-story brick home on a 0.6-acre lot with an in-ground pool. Chef's kitchen, first-floor office, and a finished bonus room over the garage.",
+      "photo": "p15.jpg"
     },
     {
       "id": "VB-1005",
@@ -70,7 +74,8 @@
       "property_type": "single_family",
       "status": "pending",
       "year_built": 2012,
-      "description": "Colonial with a screened porch, gas fireplace, and solar panels owned outright. Roof replaced in 2021."
+      "description": "Colonial with a screened porch, gas fireplace, and solar panels owned outright. Roof replaced in 2021.",
+      "photo": "p16.jpg"
     },
     {
       "id": "NF-2001",
@@ -84,7 +89,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 1925,
-      "description": "Renovated 1920s home with original hardwood floors, a wraparound front porch, and an updated primary bath. Detached one-car garage."
+      "description": "Renovated 1920s home with original hardwood floors, a wraparound front porch, and an updated primary bath. Detached one-car garage.",
+      "photo": "p09.jpg"
     },
     {
       "id": "NF-2002",
@@ -98,7 +104,8 @@
       "property_type": "condo",
       "status": "active",
       "year_built": 2016,
-      "description": "Eleventh-floor condo with floor-to-ceiling windows and river views. Building includes a fitness room and controlled-access garage parking."
+      "description": "Eleventh-floor condo with floor-to-ceiling windows and river views. Building includes a fitness room and controlled-access garage parking.",
+      "photo": "p27.jpg"
     },
     {
       "id": "NF-2003",
@@ -112,7 +119,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 1952,
-      "description": "Cape Cod with a new roof and replacement windows. Large lot with a storage shed. Kitchen updated in 2022."
+      "description": "Cape Cod with a new roof and replacement windows. Large lot with a storage shed. Kitchen updated in 2022.",
+      "photo": "p11.jpg"
     },
     {
       "id": "CH-3001",
@@ -126,7 +134,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 2018,
-      "description": "Two-story home with an open-concept kitchen and island, first-floor flex room, and a three-car garage. Irrigation system and fenced yard."
+      "description": "Two-story home with an open-concept kitchen and island, first-floor flex room, and a three-car garage. Irrigation system and fenced yard.",
+      "photo": "p01.jpg"
     },
     {
       "id": "CH-3002",
@@ -140,7 +149,8 @@
       "property_type": "townhouse",
       "status": "active",
       "year_built": 2010,
-      "description": "Interior townhouse with a one-car garage, stainless appliances, and a deck off the dining area. Community pool access."
+      "description": "Interior townhouse with a one-car garage, stainless appliances, and a deck off the dining area. Community pool access.",
+      "photo": "p21.jpg"
     },
     {
       "id": "CH-3003",
@@ -154,7 +164,8 @@
       "property_type": "single_family",
       "status": "sold",
       "year_built": 2005,
-      "description": "Brick-front home on 1.2 acres with a detached workshop. Main-level primary suite and a finished room over the garage."
+      "description": "Brick-front home on 1.2 acres with a detached workshop. Main-level primary suite and a finished room over the garage.",
+      "photo": "p03.jpg"
     },
     {
       "id": "PT-4001",
@@ -168,7 +179,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 1940,
-      "description": "Two-story home with original woodwork and built-ins. New water heater and electrical panel. Fenced side yard."
+      "description": "Two-story home with original woodwork and built-ins. New water heater and electrical panel. Fenced side yard.",
+      "photo": "p08.jpg"
     },
     {
       "id": "PT-4002",
@@ -182,7 +194,8 @@
       "property_type": "condo",
       "status": "active",
       "year_built": 2008,
-      "description": "Third-floor condo with a waterfront balcony, split-bedroom layout, and one deeded parking space. Elevator building."
+      "description": "Third-floor condo with a waterfront balcony, split-bedroom layout, and one deeded parking space. Elevator building.",
+      "photo": "p27.jpg"
     },
     {
       "id": "PT-4003",
@@ -196,7 +209,8 @@
       "property_type": "single_family",
       "status": "active",
       "year_built": 1958,
-      "description": "Brick ranch with hardwood floors under carpet, an eat-in kitchen, and a carport. Sold as-is."
+      "description": "Brick ranch with hardwood floors under carpet, an eat-in kitchen, and a carport. Sold as-is.",
+      "photo": "p10.jpg"
     }
   ]
 }

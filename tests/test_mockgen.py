@@ -143,3 +143,12 @@ def test_photo_types_match_provenance():
     rows = list(csv.DictReader(open(path)))
     assert all(int(r["file"][1:3]) in mockgen.PHOTO_RANGES[r["type"]] for r in rows)
     assert len(rows) == sum(len(r) for r in mockgen.PHOTO_RANGES.values())
+
+
+import json
+
+
+def test_bundled_listings_use_pool_photos():
+    data = json.loads((Path(__file__).resolve().parent.parent / "data" / "listings.json").read_text())
+    pool = {f"p{n:02d}.jpg" for r in mockgen.PHOTO_RANGES.values() for n in r}
+    assert all(l.get("photo") in pool for l in data["listings"])
