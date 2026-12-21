@@ -6,4 +6,4 @@ logs/
 KILLSWITCH
 .pytest_cache/
 leads/
-build/
+build/redteam/results/
