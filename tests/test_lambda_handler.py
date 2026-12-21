@@ -79,3 +79,17 @@ def test_no_redirect_escapes_base_path(monkeypatch, calls, method, path):
     resp = h(http_event(method, path), types.SimpleNamespace())
     assert resp["statusCode"] != 307
     assert "location" not in resp["headers"]
+
+@pytest.mark.parametrize("method,path", [("POST", "/session"), ("GET", "/"), ("GET", "/agentx")])
+def test_paths_outside_base_are_404(monkeypatch, calls, method, path):
+    monkeypatch.setenv("BASE_PATH", "/agent")
+    h = lambda_handler.make_handler()
+    resp = h(http_event(method, path), types.SimpleNamespace())
+    assert resp["statusCode"] == 404
+
+@pytest.mark.parametrize("path,inside", [
+    ("/agent", True), ("/agent/", True), ("/agent/chat", True),
+    ("/agentx", False), ("/agent-admin", False), ("/session", False), ("/", False),
+])
+def test_under_base(path, inside):
+    assert lambda_handler.under_base(path, "/agent") is inside
