@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from src.agent import run_agent
+from src.cards import build_cards
 from src.sessions import MemorySessionStore
 from src.ratelimit import MemoryRateLimiter
 
@@ -87,12 +88,14 @@ def chat(body: ChatIn, request: Request):
         raise HTTPException(status_code=404, detail="unknown session")
     buyer_turns = sum(1 for m in messages if m["role"] == "user" and isinstance(m["content"], str))
     if buyer_turns >= MAX_USER_MESSAGES:
-        return {"reply": SESSION_LIMIT_REPLY}
+        return {"reply": SESSION_LIMIT_REPLY, "cards": []}
     messages.append({"role": "user", "content": body.message})
+    start = len(messages)
     reply = run_agent(messages)
+    cards = build_cards(messages[start:], reply)   # this turn's search results only
     messages.append({"role": "assistant", "content": reply})
     STORE.save(body.session_id, messages)
-    return {"reply": reply}
+    return {"reply": reply, "cards": cards}
 
 
 def main():

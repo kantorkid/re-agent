@@ -28,6 +28,14 @@
     .buyer { margin-left: 10%; }
     .agent { margin-right: 10%; }
   }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .5rem; margin: .25rem 20% .25rem 0; }
+  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden; font-size: .85rem; }
+  .card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #eee; }
+  .card-body { padding: .4rem .5rem; }
+  .card-title { font-weight: 600; }
+  .card-id, .card-note { color: #666; font-size: .75rem; }
+  .card-note { margin: 0 0 .5rem; }
+  @media (max-width: 520px) { .cards { margin-right: 0; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }
 </style>
 </head>
 <body>
@@ -61,6 +69,42 @@
     return div;
   }
 
+  // Listing cards come from the server's search results, never from reply text.
+  // Photos load only by pool file name (pNN.jpg) from the portfolio site; everything else is text.
+  const PHOTO_BASE = "/assets/listing-photos/";
+  const PHOTO_OK = /^p\d{2}\.jpg$/;
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function addCards(cards) {
+    if (!Array.isArray(cards) || cards.length === 0) return;
+    const row = el("div", "cards");
+    for (const c of cards.slice(0, 6)) {
+      const card = el("div", "card");
+      if (typeof c.photo === "string" && PHOTO_OK.test(c.photo)) {
+        const img = el("img");
+        img.src = PHOTO_BASE + c.photo;
+        img.alt = "Representative stock photo";
+        img.loading = "lazy";
+        img.onerror = () => img.remove();
+        card.appendChild(img);
+      }
+      const body = el("div", "card-body");
+      body.appendChild(el("div", "card-title", c.address + ", " + c.city));
+      body.appendChild(el("div", "card-facts", "$" + Number(c.price).toLocaleString("en-US") + " · " +
+        c.beds + " bd · " + c.baths + " ba · " + Number(c.sqft).toLocaleString("en-US") + " sq ft"));
+      body.appendChild(el("div", "card-id", c.id));
+      card.appendChild(body);
+      row.appendChild(card);
+    }
+    log.appendChild(row);
+    log.appendChild(el("div", "card-note", "Fictional listings. Photos are representative stock images (Unsplash), not the actual homes."));
+    log.scrollTop = log.scrollHeight;
+  }
+
   // Start the session now. Messages wait for it, so nothing typed during a cold start is dropped.
   const sessionReady = fetch(BASE + "/session", { method: "POST" })
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
@@ -84,7 +128,7 @@
       });
       const d = await r.json().catch(() => ({}));
       pending.remove();
-      if (r.ok) add(d.reply, "agent");
+      if (r.ok) { add(d.reply, "agent"); addCards(d.cards); }
       else if (r.status === 429) add("You're sending messages quickly. Please wait a minute and try again.", "agent");
       else add("Sorry, something went wrong.", "agent");
     } catch (e) {

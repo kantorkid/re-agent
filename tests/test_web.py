@@ -32,7 +32,7 @@ def test_new_session_returns_id():
 def test_chat_returns_agent_reply(monkeypatch):
     fake_agent(monkeypatch)
     r = client.post("/chat", json={"session_id": new_session(), "message": "Homes in Norfolk?"})
-    assert r.status_code == 200 and r.json() == {"reply": "Here are homes."}
+    assert r.status_code == 200 and r.json() == {"reply": "Here are homes.", "cards": []}
 
 
 def test_server_keeps_history(monkeypatch):
@@ -74,7 +74,7 @@ def test_session_message_cap(monkeypatch):
     for _ in range(web.MAX_USER_MESSAGES):
         client.post("/chat", json={"session_id": sid, "message": "hi"})
     r = client.post("/chat", json={"session_id": sid, "message": "one more"})
-    assert r.json() == {"reply": web.SESSION_LIMIT_REPLY}
+    assert r.json() == {"reply": web.SESSION_LIMIT_REPLY, "cards": []}
     assert len(seen) == web.MAX_USER_MESSAGES
 
 
