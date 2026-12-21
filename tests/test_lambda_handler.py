@@ -62,3 +62,20 @@ def test_handler_serves_session_request(handler):
 def test_unknown_route_is_404(handler):
     resp = handler(http_event("GET", "/nope"), types.SimpleNamespace())
     assert resp["statusCode"] == 404
+
+@pytest.mark.parametrize("method,path", [("POST", "/agent/session"), ("GET", "/agent"), ("GET", "/agent/")])
+def test_base_path_is_stripped(monkeypatch, calls, method, path):
+    monkeypatch.setenv("BASE_PATH", "/agent")
+    h = lambda_handler.make_handler()
+    resp = h(http_event(method, path), types.SimpleNamespace())
+    assert resp["statusCode"] == 200
+
+@pytest.mark.parametrize("method,path", [("GET", "/agent"), ("POST", "/agent/session/"), ("GET", "/agent/nope/")])
+def test_no_redirect_escapes_base_path(monkeypatch, calls, method, path):
+    # Starlette builds slash-redirects from the Host header and ignores the base path;
+    # behind CloudFront that sends visitors to the S3 site root
+    monkeypatch.setenv("BASE_PATH", "/agent")
+    h = lambda_handler.make_handler()
+    resp = h(http_event(method, path), types.SimpleNamespace())
+    assert resp["statusCode"] != 307
+    assert "location" not in resp["headers"]

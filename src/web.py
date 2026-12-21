@@ -16,6 +16,8 @@ SESSION_LIMIT_REPLY = "This chat has reached its limit. A licensed agent can hel
 PAGE = Path(__file__).parent / "static" / "index.html"
 
 app = FastAPI()
+app.router.redirect_slashes = False   # slash redirects are built from Host and ignore BASE_PATH
+
 STORE = MemorySessionStore()
 
 SESSIONS_PER_HOUR = 10
@@ -49,7 +51,7 @@ def client_ip(request: Request):
     if origin_secret():
         return viewer_ip(request.headers["cloudfront-viewer-address"])
     return request.client.host if request.client else "unknown"
-    
+
 def enforce(scope, request, limit, window_seconds):
     if not LIMITER.allow(f"{scope}:{client_ip(request)}", limit, window_seconds):
         raise HTTPException(status_code=429, detail=RATE_LIMIT_DETAIL)

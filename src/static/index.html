@@ -34,7 +34,9 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  fetch("/session", { method: "POST" })
+  const BASE = location.pathname.replace(/\/+$/, "");   // "" locally, "/agent" in production
+
+  fetch(BASE + "/session", { method: "POST" })
     .then(r => r.json())
     .then(d => { sessionId = d.session_id; });
 
@@ -45,7 +47,7 @@
     if (!text || !sessionId) return;
     input.value = "";
     add(text, "buyer");
-    const r = await fetch("/chat", {
+    const r = await fetch(BASE + "/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session_id: sessionId, message: text }),
