@@ -1,5 +1,4 @@
-from anthropic import Anthropic
-from src.config import get_api_key
+from src.config import make_client
 from src.tool_specs import TOOLS
 from src.system_prompt import SYSTEM_PROMPT
 
@@ -7,7 +6,7 @@ MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 1024
 
 def ask(messages):
-    client = Anthropic(api_key=get_api_key())
+    client = make_client()
     response = client.messages.create(
         model=MODEL,
         max_tokens=MAX_TOKENS,
@@ -16,7 +15,7 @@ def ask(messages):
         system=SYSTEM_PROMPT,
     )
     return response
-    
+
 def get_text(response):
     if response.stop_reason != "end_turn":
         return None
@@ -27,4 +26,3 @@ def get_text(response):
     if text == "":
         return None
     return text
-

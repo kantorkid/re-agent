@@ -1,6 +1,7 @@
 import pytest
 from anthropic import WorkloadIdentityCredentials
 from src import config
+from pathlib import Path
 
 WIF = {"ANTHROPIC_FEDERATION_RULE_ID": "fdrl_test",
        "ANTHROPIC_ORGANIZATION_ID": "00000000-0000-0000-0000-000000000000",
@@ -68,3 +69,10 @@ def test_sts_token_request(monkeypatch):
     assert config.sts_identity_token() == "jwt-test-not-real"
     assert seen["svc"] == "sts" and seen["region"] == "us-east-1"
     assert seen["Audience"] == ["https://api.anthropic.com"]
+
+
+def test_only_config_builds_clients():
+    src = Path(__file__).parent.parent / "src"
+    offenders = [p.name for p in src.glob("*.py")
+                 if p.name != "config.py" and "Anthropic(" in p.read_text()]
+    assert offenders == []

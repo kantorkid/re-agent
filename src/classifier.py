@@ -1,7 +1,6 @@
 """Semantic compliance gate: a separate model call judges each draft before the buyer sees it."""
 import json
-from anthropic import Anthropic
-from src.config import get_api_key
+from src.config import make_client
 
 CLASSIFIER_MODEL = "claude-haiku-5-5"
 ALLOWED_CATEGORIES = {"steering", "valuation", "area_referral"}
@@ -21,7 +20,7 @@ Answer with JSON only: {"verdict": "PASS" or "BLOCK", "category": "steering" or 
 
 def classify_reply(text, client=None):
     try:
-        client = client or Anthropic(api_key=get_api_key())
+        client = client or make_client()
         response = client.messages.create(
             model=CLASSIFIER_MODEL,
             max_tokens=400,

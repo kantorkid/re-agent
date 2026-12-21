@@ -11,18 +11,15 @@ def test_ask_sends_model_tools_and_system_prompt(monkeypatch):
             return "fake response"
 
     class FakeClient:
-        def __init__(self, api_key):
-            captured["api_key"] = api_key
+        def __init__(self):
             self.messages = FakeMessages()
 
-    monkeypatch.setattr(llm, "Anthropic", FakeClient)
-    monkeypatch.setattr(llm, "get_api_key", lambda: "fake-key")
+    monkeypatch.setattr(llm, "make_client", lambda: FakeClient())
 
     messages = [{"role": "user", "content": "hi"}]
     result = llm.ask(messages)
 
     assert result == "fake response"
-    assert captured["api_key"] == "fake-key"
     assert captured["model"] == llm.MODEL
     assert captured["max_tokens"] == llm.MAX_TOKENS
     assert captured["tools"] == llm.TOOLS
