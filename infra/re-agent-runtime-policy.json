@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "Sessions", "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:209479294601:table/re-agent-sessions" },
+    { "Sid": "RateLimits", "Effect": "Allow",
+      "Action": ["dynamodb:UpdateItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:209479294601:table/re-agent-ratelimits" },
+    { "Sid": "LeadsWriteOnly", "Effect": "Allow",
+      "Action": ["dynamodb:PutItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:209479294601:table/re-agent-leads" },
+    { "Sid": "LeadsNeverReadOrDelete", "Effect": "Deny",
+      "NotAction": ["dynamodb:PutItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:209479294601:table/re-agent-leads" },
+    { "Sid": "Reviews", "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query",
+                 "dynamodb:BatchGetItem", "dynamodb:BatchWriteItem"],
+      "Resource": "arn:aws:dynamodb:us-east-1:209479294601:table/re-agent-reviews" },
+    { "Sid": "AnthropicWIF", "Effect": "Allow",
+      "Action": "sts:GetWebIdentityToken", "Resource": "*" },
+    { "Sid": "LogGroup", "Effect": "Allow",
+      "Action": "logs:CreateLogGroup",
+      "Resource": "arn:aws:logs:us-east-1:209479294601:log-group:/aws/lambda/re-agent" },
+    { "Sid": "LogStreams", "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:us-east-1:209479294601:log-group:/aws/lambda/re-agent:*" }
+  ]
+}
