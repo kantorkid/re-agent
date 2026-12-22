@@ -2,14 +2,19 @@
 
 Built only from this turn's search_tool results (the screened copy the model saw), never from model text,
 and only for listings the reply actually names. A gate fallback, handoff or offline message names no
-listing, so it gets no cards. Cards carry property facts only: no description, nothing about people.
+listing, so it gets no cards. Cards carry property facts plus the listing description exactly as it
+passed tool-result screening: a description the screen withheld never reaches the buyer, and nothing
+outside the field allowlist (no seller, agent or occupant details) is ever copied onto a card.
 """
 import json
 import re
 
+from src.screen import WITHHELD
+
 PHOTO_RE = re.compile(r"^p\d{2}\.jpg$")        # pool files in the portfolio repo: assets/listing-photos/pNN.jpg
-FIELDS = ("id", "address", "city", "price", "beds", "baths", "sqft", "property_type")
+FIELDS = ("id", "address", "city", "zip", "price", "beds", "baths", "sqft", "property_type", "year_built", "status")
 MAX_CARDS = 6
+MAX_DESCRIPTION = 400
 
 
 def _get(obj, key):
@@ -27,6 +32,15 @@ def _blocks(messages, role):
 def _named(reply, listing):
     lid, address = listing.get("id"), listing.get("address")
     return (isinstance(lid, str) and lid in reply) or (isinstance(address, str) and len(address) > 5 and address in reply)
+
+
+def _description(value):
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    if not text or text == WITHHELD:
+        return None
+    return text[:MAX_DESCRIPTION]
 
 
 def build_cards(turn_messages, reply):
@@ -50,6 +64,7 @@ def build_cards(turn_messages, reply):
             card = {k: listing.get(k) for k in FIELDS}
             photo = listing.get("photo")
             card["photo"] = photo if isinstance(photo, str) and PHOTO_RE.match(photo) else None
+            card["description"] = _description(listing.get("description"))
             cards.append(card)
             seen.add(listing["id"])
     return cards[:MAX_CARDS]

@@ -13,7 +13,7 @@ def test_no_html_injection_sinks_anywhere():
 def test_photo_url_only_from_pool_file_name():
     assert 'const PHOTO_BASE = "/assets/listing-photos/";' in HTML
     assert r"const PHOTO_OK = /^p\d{2}\.jpg$/;" in HTML
-    assert re.findall(r"\.src\s*=\s*([^;]+);", HTML) == ["PHOTO_BASE + c.photo"]
+    assert set(re.findall(r"\.src\s*=\s*([^;]+);", HTML)) == {"PHOTO_BASE + c.photo"}   # card and detail panel, pool only
     assert "PHOTO_OK.test(c.photo)" in HTML
 
 
@@ -27,5 +27,5 @@ def test_photos_labelled_as_stock_not_the_home():
 
 
 def test_card_text_shows_no_description():
-    body = HTML[HTML.index("function addCards"):HTML.index("// Start the session now.")]
+    start = HTML.index("function addCards"); body = HTML[start:HTML.index("\n  }\n", start)]   # compact card only; description lives in the details panel
     assert "description" not in body

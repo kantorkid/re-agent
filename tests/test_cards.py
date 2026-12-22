@@ -31,8 +31,7 @@ def test_address_alone_counts_as_naming_it():
 
 def test_cards_carry_property_facts_only():
     (card,) = build_cards(turn([VB1]), "VB-1001")
-    assert set(card) == set(FIELDS) | {"photo"}
-    assert "description" not in card and "zip" not in card
+    assert set(card) == set(FIELDS) | {"photo", "description"}
     assert card["photo"] == "p07.jpg"
 
 

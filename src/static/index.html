@@ -50,6 +50,20 @@
   .about-links .btn { border: 1px solid #c9d3e0; border-radius: 6px; padding: .35rem .7rem; font-size: .85rem; color: #1a4fb4; text-decoration: none; background: #fff; }
   .about-links .btn:hover { background: #e8f0fe; }
   @media (max-width: 520px) { .about p { font-size: .8rem; margin: .1rem 0 .35rem; } .about-links .btn { font-size: .75rem; padding: .25rem .5rem; } }
+  .card[role="button"] { cursor: pointer; }
+  .card[role="button"]:hover, .card[role="button"]:focus-visible { border-color: #2f6fde; outline: none; box-shadow: 0 0 0 2px #c9dafc; }
+  .card-detail { margin: .25rem 20% .5rem 0; background: #fff; border: 1px solid #c9d3e0; border-radius: 8px; padding: .6rem; font-size: .9rem; }
+  .card-detail img { display: block; width: 100%; max-height: 260px; object-fit: cover; border-radius: 6px; margin-bottom: .5rem; }
+  .detail-title { font-weight: 600; margin-bottom: .35rem; }
+  .detail-facts { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .75rem; margin: 0 0 .5rem; }
+  .detail-facts dt { color: #666; }
+  .detail-facts dd { margin: 0; text-transform: capitalize; }
+  .detail-desc { margin: .25rem 0 .5rem; line-height: 1.4; }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .35rem; }
+  .detail-actions .btn { border: 1px solid #c9d3e0; background: #fff; border-radius: 6px; padding: .4rem .7rem; font-size: .85rem; cursor: pointer; }
+  .detail-actions .btn.primary { background: #2f6fde; border-color: #2f6fde; color: #fff; }
+  .detail-actions .btn:disabled { opacity: .5; cursor: not-allowed; }
+  @media (max-width: 520px) { .card-detail { margin-right: 0; } }
 </style>
 </head>
 <body>
@@ -109,6 +123,12 @@
     const row = el("div", "cards");
     for (const c of cards.slice(0, 6)) {
       const card = el("div", "card");
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", "Show details for " + c.address);
+      const open = () => showDetail(c, row);
+      card.addEventListener("click", open);
+      card.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       if (typeof c.photo === "string" && PHOTO_OK.test(c.photo)) {
         const img = el("img");
         img.src = PHOTO_BASE + c.photo;
@@ -147,6 +167,58 @@
     fig.appendChild(el("figcaption", null, m.count + (m.count === 1 ? " matching home in " : " matching homes in ") + label));
     log.appendChild(fig);
     log.scrollTop = log.scrollHeight;
+  }
+
+  // Expanded home details. Every value is set as text. The actions only send a fixed sentence
+  // with a listing ID that matches the ID format, so card data can never inject chat text.
+  const ID_OK = /^[A-Z]{2}-\d{4}$/;
+  function money(n) { return "$" + Number(n).toLocaleString("en-US"); }
+  function showDetail(c, row) {
+    document.querySelectorAll(".card-detail").forEach(x => x.remove());
+    const d = el("div", "card-detail");
+    d.setAttribute("role", "region");
+    d.setAttribute("aria-label", "Details for " + c.address);
+    if (typeof c.photo === "string" && PHOTO_OK.test(c.photo)) {
+      const img = el("img");
+      img.src = PHOTO_BASE + c.photo;
+      img.alt = "Representative stock photo";
+      img.onerror = () => img.remove();
+      d.appendChild(img);
+    }
+    d.appendChild(el("div", "detail-title", c.address + ", " + c.city + (c.zip ? " " + c.zip : "")));
+    const rows = [
+      ["Price", c.price ? money(c.price) : null],
+      ["Bedrooms", c.beds],
+      ["Bathrooms", c.baths],
+      ["Square feet", c.sqft ? Number(c.sqft).toLocaleString("en-US") : null],
+      ["Price per sq ft", c.price && c.sqft ? money(Math.round(c.price / c.sqft)) : null],
+      ["Property type", typeof c.property_type === "string" ? c.property_type.replace(/_/g, " ") : null],
+      ["Year built", c.year_built],
+      ["Status", c.status],
+      ["Listing ID", c.id],
+    ];
+    const dl = el("dl", "detail-facts");
+    for (const [k, v] of rows) {
+      if (v === null || v === undefined || v === "") continue;
+      dl.appendChild(el("dt", null, k));
+      dl.appendChild(el("dd", null, String(v)));
+    }
+    d.appendChild(dl);
+    if (typeof c.description === "string" && c.description) d.appendChild(el("p", "detail-desc", c.description));
+    const actions = el("div", "detail-actions");
+    const showing = el("button", "btn primary", "Request a showing");
+    const alerts = el("button", "btn", "Get alerts for similar homes");
+    const back = el("button", "btn", "Back");
+    [showing, alerts, back].forEach(b => { b.type = "button"; actions.appendChild(b); });
+    const ok = typeof c.id === "string" && ID_OK.test(c.id);
+    showing.disabled = alerts.disabled = !ok;
+    showing.addEventListener("click", () => { d.remove(); send("I'd like to request a showing for " + c.id + "."); });
+    alerts.addEventListener("click", () => { d.remove(); send("I'd like alerts for homes similar to " + c.id + "."); });
+    back.addEventListener("click", () => d.remove());
+    d.appendChild(actions);
+    d.appendChild(el("div", "card-note", "Fictional listing. Information deemed reliable but not guaranteed."));
+    row.after(d);
+    d.scrollIntoView({ block: "nearest" });
   }
 
   // Start the session now. Messages wait for it, so nothing typed during a cold start is dropped.
