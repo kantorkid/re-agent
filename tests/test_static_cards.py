@@ -18,7 +18,7 @@ def test_photo_url_only_from_pool_file_name():
 
 
 def test_cards_rendered_after_reply_from_server_field():
-    assert 'add(d.reply, "agent"); addCards(d.cards);' in HTML
+    assert 'add(d.reply, "agent"); addMap(d.map); addCards(d.cards);' in HTML
 
 
 def test_photos_labelled_as_stock_not_the_home():
