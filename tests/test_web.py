@@ -32,7 +32,7 @@ def test_new_session_returns_id():
 def test_chat_returns_agent_reply(monkeypatch):
     fake_agent(monkeypatch)
     r = client.post("/chat", json={"session_id": new_session(), "message": "Homes in Norfolk?"})
-    assert r.status_code == 200 and r.json() == {"reply": "Here are homes.", "cards": []}
+    assert r.status_code == 200 and r.json() == {"reply": "Here are homes.", "cards": [], "map": None}
 
 
 def test_server_keeps_history(monkeypatch):
@@ -74,7 +74,7 @@ def test_session_message_cap(monkeypatch):
     for _ in range(web.MAX_USER_MESSAGES):
         client.post("/chat", json={"session_id": sid, "message": "hi"})
     r = client.post("/chat", json={"session_id": sid, "message": "one more"})
-    assert r.json() == {"reply": web.SESSION_LIMIT_REPLY, "cards": []}
+    assert r.json() == {"reply": web.SESSION_LIMIT_REPLY, "cards": [], "map": None}
     assert len(seen) == web.MAX_USER_MESSAGES
 
 
@@ -114,3 +114,23 @@ def test_forwarded_for_header_is_not_trusted(monkeypatch):
     client.post("/session")
     r = client.post("/session", headers={"X-Forwarded-For": "203.0.113.9"})
     assert r.status_code == 429
+
+
+import json as _json
+
+
+def test_chat_includes_city_map(monkeypatch):
+    fake_agent(monkeypatch)
+    result = {"status": "ok", "listings": [{"id": "NF-1", "city": "Norfolk"}, {"id": "NF-2", "city": "Norfolk"}]}
+
+    def agent(messages):
+        messages.append({"role": "assistant", "content": [
+            {"type": "tool_use", "id": "t1", "name": "search_tool", "input": {"city": "Norfolk"}}]})
+        messages.append({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": _json.dumps(result)}]})
+        return "NF-1 is available."
+
+    monkeypatch.setattr(web, "run_agent", agent)
+    sid = new_session()
+    r = client.post("/chat", json={"session_id": sid, "message": "Norfolk 4 bedrooms"})
+    assert r.json()["map"] == {"city": "norfolk", "label": "Norfolk", "count": 2}
