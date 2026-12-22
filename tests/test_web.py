@@ -5,6 +5,11 @@ from src.ratelimit import MemoryRateLimiter
 
 client = TestClient(web.app)
 
+def approved(fake):
+    """Wrap a reply-only fake as a gate-approved turn."""
+    return lambda messages: {"reply": fake(messages), "approved": True}
+
+
 @pytest.fixture(autouse=True)
 def fresh_limits(monkeypatch):
     # Every test gets a clean limiter and high limits; rate tests lower them.
@@ -21,7 +26,7 @@ def fake_agent(monkeypatch, reply="Here are homes."):
     def fake(messages):
         seen.append([m["role"] for m in messages])
         return reply
-    monkeypatch.setattr(web, "run_agent", fake)
+    monkeypatch.setattr(web, "run_turn", approved(fake))
     return seen
 
 
@@ -88,7 +93,7 @@ def test_server_binds_localhost_only():
     assert web.HOST == "127.0.0.1"
 
 def test_chat_saves_history_through_store(monkeypatch):
-    monkeypatch.setattr(web, "run_agent", lambda messages: "Here are homes.")
+    monkeypatch.setattr(web, "run_turn", approved(lambda messages: "Here are homes."))
     sid = new_session()
     client.post("/chat", json={"session_id": sid, "message": "Homes in Norfolk?"})
     assert web.STORE.get(sid) == [
@@ -102,7 +107,7 @@ def test_too_many_sessions_rejected(monkeypatch):
 
 def test_too_many_chats_rejected_without_calling_model(monkeypatch):
     calls = []
-    monkeypatch.setattr(web, "run_agent", lambda messages: calls.append(1) or "ok")
+    monkeypatch.setattr(web, "run_turn", approved(lambda messages: calls.append(1) or "ok"))
     monkeypatch.setattr(web, "CHATS_PER_MINUTE", 2)
     sid = new_session()
     codes = [client.post("/chat", json={"session_id": sid, "message": "hi"}).status_code for _ in range(3)]
@@ -130,7 +135,7 @@ def test_chat_includes_city_map(monkeypatch):
             {"type": "tool_result", "tool_use_id": "t1", "content": _json.dumps(result)}]})
         return "NF-1 is available."
 
-    monkeypatch.setattr(web, "run_agent", agent)
+    monkeypatch.setattr(web, "run_turn", approved(agent))
     sid = new_session()
     r = client.post("/chat", json={"session_id": sid, "message": "Norfolk 4 bedrooms"})
     assert r.json()["map"] == {"city": "norfolk", "label": "Norfolk", "count": 2}

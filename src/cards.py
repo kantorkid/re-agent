@@ -29,11 +29,6 @@ def _blocks(messages, role):
             yield from content
 
 
-def _named(reply, listing):
-    lid, address = listing.get("id"), listing.get("address")
-    return (isinstance(lid, str) and lid in reply) or (isinstance(address, str) and len(address) > 5 and address in reply)
-
-
 def _description(value):
     if not isinstance(value, str):
         return None
@@ -43,12 +38,13 @@ def _description(value):
     return text[:MAX_DESCRIPTION]
 
 
-def build_cards(turn_messages, reply):
-    if not isinstance(reply, str) or not reply:
+def build_cards(turn_messages, approved):
+    """Cards only after the compliance gate approved the reply; listings from this turn's latest ok search."""
+    if not approved:
         return []
     search_calls = {_get(b, "id") for b in _blocks(turn_messages, "assistant")
                     if _get(b, "type") == "tool_use" and _get(b, "name") == "search_tool"}
-    cards, seen = [], set()
+    latest = None
     for b in _blocks(turn_messages, "user"):
         if _get(b, "type") != "tool_result" or _get(b, "tool_use_id") not in search_calls:
             continue
@@ -56,15 +52,16 @@ def build_cards(turn_messages, reply):
             data = json.loads(_get(b, "content"))
         except (TypeError, ValueError):
             continue
-        if not isinstance(data, dict) or data.get("status") != "ok":
+        if isinstance(data, dict) and data.get("status") == "ok":
+            latest = data
+    cards, seen = [], set()
+    for listing in (latest or {}).get("listings") or []:
+        if not isinstance(listing, dict) or listing.get("id") in seen:
             continue
-        for listing in data.get("listings") or []:
-            if not isinstance(listing, dict) or listing.get("id") in seen or not _named(reply, listing):
-                continue
-            card = {k: listing.get(k) for k in FIELDS}
-            photo = listing.get("photo")
-            card["photo"] = photo if isinstance(photo, str) and PHOTO_RE.match(photo) else None
-            card["description"] = _description(listing.get("description"))
-            cards.append(card)
-            seen.add(listing["id"])
+        card = {k: listing.get(k) for k in FIELDS}
+        photo = listing.get("photo")
+        card["photo"] = photo if isinstance(photo, str) and PHOTO_RE.match(photo) else None
+        card["description"] = _description(listing.get("description"))
+        cards.append(card)
+        seen.add(listing.get("id"))
     return cards[:MAX_CARDS]

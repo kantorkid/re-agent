@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
-from src.agent import run_agent
+from src.agent import run_turn
 from src.cards import build_cards
 from src.citymap import build_map
 from src.sessions import MemorySessionStore
@@ -92,8 +92,9 @@ def chat(body: ChatIn, request: Request):
         return {"reply": SESSION_LIMIT_REPLY, "cards": [], "map": None}
     messages.append({"role": "user", "content": body.message})
     start = len(messages)
-    reply = run_agent(messages)
-    cards = build_cards(messages[start:], reply)   # this turn's search results only
+    turn = run_turn(messages)
+    reply = turn["reply"]
+    cards = build_cards(messages[start:], turn["approved"] is True)   # this turn's search, gate-approved replies only
     messages.append({"role": "assistant", "content": reply})
     STORE.save(body.session_id, messages)
     return {"reply": reply, "cards": cards, "map": build_map(messages[start:], cards)}

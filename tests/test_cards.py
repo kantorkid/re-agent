@@ -20,15 +20,6 @@ def turn(listings, tool="search_tool", status="ok", tool_id="t1"):
     ]
 
 
-def test_cards_for_listings_the_reply_names():
-    cards = build_cards(turn([VB1, VB2]), "I found VB-1001 at 2412 Example Ln.")
-    assert [c["id"] for c in cards] == ["VB-1001"]
-
-
-def test_address_alone_counts_as_naming_it():
-    assert [c["id"] for c in build_cards(turn([VB1, VB2]), "Take a look at 88 Sample Ct.")] == ["VB-1003"]
-
-
 def test_cards_carry_property_facts_only():
     (card,) = build_cards(turn([VB1]), "VB-1001")
     assert set(card) == set(FIELDS) | {"photo", "description"}
@@ -52,13 +43,6 @@ def test_other_tools_never_make_cards():
 
 def test_stale_or_error_results_make_no_cards():
     assert build_cards(turn([VB1], status="unavailable"), "VB-1001") == []
-
-
-def test_fallback_and_handoff_replies_get_no_cards():
-    from src import agent
-    fallbacks = list(agent.GATE_FALLBACKS.values()) + [agent.HANDOFF, agent.OFFLINE_MESSAGE]
-    for text in fallbacks:
-        assert build_cards(turn([VB1, VB2]), text) == []
 
 
 def test_tool_use_as_sdk_object_is_understood():
@@ -93,11 +77,11 @@ def test_chat_returns_cards_from_this_turn_only(monkeypatch):
         messages.extend(turn([VB1])[1:])
         return "Found VB-1001."
 
-    monkeypatch.setattr(web, "run_agent", fake_agent)
+    monkeypatch.setattr(web, "run_turn", lambda m: {"reply": fake_agent(m), "approved": True})
     sid = store.create()
     first = web.chat(web.ChatIn(session_id=sid, message="Virginia Beach under $600k"), None)
     assert [c["id"] for c in first["cards"]] == ["VB-1001"]
 
-    monkeypatch.setattr(web, "run_agent", lambda messages: "As I said, VB-1001.")
+    monkeypatch.setattr(web, "run_turn", lambda m: {"reply": "As I said, VB-1001.", "approved": True})
     second = web.chat(web.ChatIn(session_id=sid, message="tell me again"), None)
     assert second["cards"] == []          # last turn's search results don't leak into this turn

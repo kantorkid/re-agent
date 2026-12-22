@@ -48,6 +48,7 @@ class AgentState(TypedDict):
     draft: Optional[str]
     reply: Optional[str]
     escalation: Optional[str]
+    approved: bool
 
 
 def entry_checks(state):
@@ -115,7 +116,7 @@ def gate_reply(state):
         log_event("compliance_block", rule=verdict["rule"])
         return {"reply": GATE_FALLBACKS.get(verdict["rule"], HANDOFF), "escalation": "gate_block"}
     log_event("reply", turns=state["turn"])
-    return {"reply": text}
+    return {"reply": text, "approved": True}
     
 def after_entry(state):
     return END if state.get("reply") else "model_turn"
@@ -140,13 +141,18 @@ builder.add_edge("gate", END)
 GRAPH = builder.compile()
 
 
-def run_agent(messages):
+def run_turn(messages):
+    """One buyer turn. approved is True only when the compliance gate passed this reply."""
     result = GRAPH.invoke(
-        {"messages": messages, "turn": 0, "draft": None, "reply": None, "escalation": None},
+        {"messages": messages, "turn": 0, "draft": None, "reply": None, "escalation": None, "approved": False},
         {"recursion_limit": MAX_TURNS * 2 + 10},
     )
     if result["messages"] is not messages:
         messages[:] = result["messages"]
     if result.get("escalation"):
         open_review(result["escalation"])
-    return result["reply"]
+    return {"reply": result["reply"], "approved": result.get("approved") is True}
+
+
+def run_agent(messages):
+    return run_turn(messages)["reply"]

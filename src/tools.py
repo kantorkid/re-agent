@@ -1,3 +1,4 @@
+from src.asof import format_as_of
 from src.listings import get_last_updated, search_listings, is_data_fresh, get_listing
 from src.leads import save_lead
 
@@ -10,7 +11,8 @@ def search_tool(city, max_price=None, min_beds=None):
         return STALE_RESPONSE
 
     results = search_listings(city, max_price, min_beds)
-    return {"status": "ok", "as_of": get_last_updated(), "listings": results}
+    as_of = get_last_updated()
+    return {"status": "ok", "as_of": as_of, "as_of_display": format_as_of(as_of), "listings": results}
 
 # Schedule Showings
 def schedule_showing(listing_id):
