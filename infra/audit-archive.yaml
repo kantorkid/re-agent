@@ -1,0 +1,205 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  re-agent audit archive. A subscription filter copies only the hash-chained audit
+  records (lines with a prev_hash key) from the chat Lambda's log group, through
+  Firehose, into a private bucket with Object Lock (Governance mode, 7 years).
+  Files move to Glacier Deep Archive after 90 days. Operational logs are not copied
+  and still expire after 30 days in CloudWatch. The bucket is retained if the stack
+  is deleted; the pipeline resources are not.
+
+Resources:
+  AuditArchiveBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName:
+        Fn::Sub: "re-agent-audit-${AWS::AccountId}"
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention:
+            Mode: GOVERNANCE
+            Years: 7
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: false
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        TransitionDefaultMinimumObjectSize: varies_by_storage_class
+        Rules:
+          - Id: deep-archive-then-expire
+            Status: Enabled
+            Transitions:
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 90
+            ExpirationInDays: 2557
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  AuditArchiveBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: AuditArchiveBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - Fn::GetAtt: [AuditArchiveBucket, Arn]
+              - Fn::Sub: "${AuditArchiveBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  FirehoseErrorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/kinesisfirehose/re-agent-audit
+      RetentionInDays: 30
+
+  FirehoseErrorLogStream:
+    Type: AWS::Logs::LogStream
+    Properties:
+      LogGroupName:
+        Ref: FirehoseErrorLogGroup
+      LogStreamName: S3Delivery
+
+  FirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: re-agent-audit-firehose
+      Description: Lets Firehose write audit batches to the archive bucket and log delivery errors.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: firehose.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                "aws:SourceAccount":
+                  Ref: AWS::AccountId
+      Policies:
+        - PolicyName: write-audit-archive
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteObjects
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:AbortMultipartUpload
+                Resource:
+                  Fn::Sub: "${AuditArchiveBucket.Arn}/*"
+              - Sid: BucketLevel
+                Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                  - s3:ListBucket
+                  - s3:ListBucketMultipartUploads
+                Resource:
+                  Fn::GetAtt: [AuditArchiveBucket, Arn]
+              - Sid: DeliveryErrors
+                Effect: Allow
+                Action: logs:PutLogEvents
+                Resource:
+                  Fn::Sub: "${FirehoseErrorLogGroup.Arn}"
+
+  AuditDeliveryStream:
+    Type: AWS::KinesisFirehose::DeliveryStream
+    Properties:
+      DeliveryStreamName: re-agent-audit
+      DeliveryStreamType: DirectPut
+      DeliveryStreamEncryptionConfigurationInput:
+        KeyType: AWS_OWNED_CMK
+      ExtendedS3DestinationConfiguration:
+        BucketARN:
+          Fn::GetAtt: [AuditArchiveBucket, Arn]
+        RoleARN:
+          Fn::GetAtt: [FirehoseRole, Arn]
+        Prefix: "audit/!{timestamp:yyyy/MM/dd}/"
+        ErrorOutputPrefix: "errors/!{firehose:error-output-type}/!{timestamp:yyyy/MM/dd}/"
+        BufferingHints:
+          IntervalInSeconds: 900
+          SizeInMBs: 64
+        CompressionFormat: GZIP
+        ProcessingConfiguration:
+          Enabled: true
+          Processors:
+            - Type: Decompression
+              Parameters:
+                - ParameterName: CompressionFormat
+                  ParameterValue: GZIP
+            - Type: CloudWatchLogProcessing
+              Parameters:
+                - ParameterName: DataMessageExtraction
+                  ParameterValue: "true"
+            - Type: AppendDelimiterToRecord
+        CloudWatchLoggingOptions:
+          Enabled: true
+          LogGroupName:
+            Ref: FirehoseErrorLogGroup
+          LogStreamName:
+            Ref: FirehoseErrorLogStream
+
+  LogsToFirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: re-agent-audit-logs-to-firehose
+      Description: Lets CloudWatch Logs hand matching audit lines to the audit Firehose stream.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: logs.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringLike:
+                "aws:SourceArn":
+                  Fn::Sub: "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:*"
+      Policies:
+        - PolicyName: put-audit-records
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - firehose:PutRecord
+                  - firehose:PutRecordBatch
+                Resource:
+                  Fn::GetAtt: [AuditDeliveryStream, Arn]
+
+  AuditSubscriptionFilter:
+    Type: AWS::Logs::SubscriptionFilter
+    Properties:
+      FilterName: re-agent-audit-to-archive
+      LogGroupName: /aws/lambda/re-agent
+      FilterPattern: "{ $.prev_hash = * }"
+      DestinationArn:
+        Fn::GetAtt: [AuditDeliveryStream, Arn]
+      RoleArn:
+        Fn::GetAtt: [LogsToFirehoseRole, Arn]
