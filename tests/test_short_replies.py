@@ -94,3 +94,11 @@ def test_prompt_asks_for_short_reply_with_disclaimer():
 
 def test_prompt_no_longer_asks_to_quote_descriptions():
     assert "Quote each listing description" not in SYSTEM_PROMPT
+
+
+def test_prompt_puts_each_summary_sentence_in_its_own_paragraph():
+    import re
+    sentences = [r"I found N active listings in City\.", r"The data was last updated <as_of_display>\.",
+                 r"I can request a showing for any of these, or save your contact information so a licensed agent can follow up\.",
+                 r"Information deemed reliable but not guaranteed\."]
+    assert re.search(r"\n\s*\n\s*".join(sentences), SYSTEM_PROMPT), "summary sentences must be separated by blank lines"
