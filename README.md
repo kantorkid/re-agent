@@ -115,7 +115,7 @@ hooks/          pre-commit hook
 
 ## Status and roadmap
 
-This is a portfolio demo running on mock data. Using real listings would require MLS and broker approval. Recently done: origin secret moved to Secrets Manager, a SAM template describing the stack, the city map, and short summary replies. Planned next: importing the live resources so the template manages them, origin-secret rotation, email alerts for saved searches, a scheduled live attack suite, and `frame-ancestors` restrictions.
+This is a portfolio demo running on mock data. Using real listings would require MLS and broker approval. Recently done: origin secret moved to Secrets Manager, a SAM template describing the stack, the city map, short summary replies, and `frame-ancestors` plus other security headers. Planned next: importing the live resources so the template manages them, origin-secret rotation, email alerts for saved searches, and a scheduled live attack suite.
 
 ---
 
