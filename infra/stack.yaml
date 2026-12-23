@@ -263,6 +263,10 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                "aws:SourceAccount":
+                  Ref: AWS::AccountId
       Policies:
         - PolicyName: listings-object-only
           PolicyDocument:

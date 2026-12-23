@@ -119,3 +119,11 @@ def test_every_alarm_notifies_the_alerts_topic():
     for a in alarms:
         assert a["Properties"]["AlarmActions"] == [{"Ref": "AlertsTopic"}]
         assert a["Properties"]["ActionsEnabled"] is True
+
+
+def test_every_role_trusts_only_this_account():
+    """Confused-deputy protection: each role can be assumed only on behalf of this account."""
+    for name in ("ChatRole", "GeneratorRole", "SchedulerRole"):
+        for st in RES[name]["Properties"]["AssumeRolePolicyDocument"]["Statement"]:
+            cond = st.get("Condition", {}).get("StringEquals", {})
+            assert cond.get("aws:SourceAccount") == {"Ref": "AWS::AccountId"}, name
