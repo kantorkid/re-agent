@@ -43,4 +43,4 @@
       repo's `main` branch, uploading each build to the artifacts bucket under a unique key and
       updating the code reference in a change set.
 - [ ] Automatic drift alerts with the AWS Config rule `cloudformation-stack-drift-detection-check`.
-- [ ] Retire or reconcile `template.yaml` (SAM) now that `infra/stack.yaml` manages the live stack.
+- [x] Retire `template.yaml` (SAM) now that `infra/stack.yaml` manages the live stack. Done: its two uncovered checks moved to `tests/test_stack.py`.

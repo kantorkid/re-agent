@@ -206,3 +206,17 @@ def test_no_role_can_create_log_groups():
                 continue
             actions = st["Action"] if isinstance(st["Action"], list) else [st["Action"]]
             assert "logs:CreateLogGroup" not in actions, role
+
+
+def test_only_the_chat_role_reads_secrets_and_only_one():
+    """Ported from the SAM template tests: exactly one secrets statement in the whole stack."""
+    found = [(role, st) for role in ("ChatRole", "GeneratorRole", "SchedulerRole")
+             for _, st in _statements(role) if "secretsmanager" in str(st.get("Action"))]
+    assert found == [("ChatRole", {"Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
+                                   "Resource": {"Ref": "OriginVerifySecretArn"}})]
+
+
+def test_no_function_holds_the_origin_secret_in_plaintext():
+    """Ported from the SAM template tests: Lambda gets the secret's ARN, never its value."""
+    for fn in ("ChatFunction", "GeneratorFunction"):
+        assert "ORIGIN_VERIFY_SECRET" not in _env(fn), fn

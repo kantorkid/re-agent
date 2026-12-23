@@ -1,8 +1,13 @@
 # Infrastructure as code
 
-`template.yaml` (repo root) describes the re-agent stack with AWS SAM. It was written
-from a read-only snapshot of the live account and is checked on every commit by
-`tests/test_template.py` (cfn-lint plus security assertions).
+`stack.yaml` is the `re-agent` stack: every live resource the app uses, imported into
+CloudFormation in phases and checked on every commit by `tests/test_stack.py`.
+`audit-archive.yaml` is the separate audit-archive stack, checked by `tests/test_audit_archive.py`.
+
+An earlier SAM template (`template.yaml`), written from a read-only snapshot before the
+imports, was the plan for this work. It was retired after Phase 3, once `stack.yaml`
+managed everything; its two checks that `test_stack.py` didn't already make were moved
+there. It remains in git history.
 
 ## What it covers
 
@@ -48,10 +53,8 @@ After Phase 3, the agent role lost `logs:CreateLogGroup`, because the stack owns
 
 ## Notes from before the imports
 
-The live resources were created by hand, so `sam deploy` against `template.yaml` would
-collide with them; that is why they are being imported instead. `template.yaml` stays
-the reviewed description of the full stack until Phase 3, then it is reconciled with
-`infra/stack.yaml`.
+The live resources were created by hand, so `sam deploy` against the SAM template would
+have collided with them; that is why they were imported instead.
 
 Settings the snapshot could not confirm, which the template sets to safe values and an
 import would reconcile:
