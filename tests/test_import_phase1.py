@@ -1,0 +1,49 @@
+"""Phase 1 import template: the data layer must be adopted, never recreated or deleted."""
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+PATH = Path(__file__).resolve().parent.parent / "infra" / "import" / "phase1.yaml"
+TEXT = PATH.read_text()
+TPL = yaml.safe_load(TEXT)
+RES = TPL["Resources"]
+
+
+def test_template_lints_without_errors():
+    exe = shutil.which("cfn-lint", path=str(Path(sys.executable).parent)) or shutil.which("cfn-lint")
+    assert exe, "cfn-lint not installed (requirements-dev.txt)"
+    r = subprocess.run([exe, str(PATH)], capture_output=True, text=True)
+    assert r.returncode & 2 == 0, r.stdout + r.stderr  # bit 2 = errors; warnings allowed
+
+
+def test_every_resource_is_retained_on_delete_and_replace():
+    for name, res in RES.items():
+        assert res.get("DeletionPolicy") == "Retain", name
+        assert res.get("UpdateReplacePolicy") == "Retain", name
+
+
+def test_exactly_the_phase1_resources():
+    assert set(RES) == {"SessionsTable", "RateLimitsTable", "LeadsTable", "ReviewsTable",
+                        "ListingsBucket", "ListingsBucketPolicy"}
+
+
+def test_no_account_id_or_outputs():
+    assert not re.search(r"\b\d{12}\b", TEXT)
+    assert "Outputs" not in TPL
+
+
+def test_leads_keep_their_protections():
+    p = RES["LeadsTable"]["Properties"]
+    assert p["DeletionProtectionEnabled"] is True
+    assert p["PointInTimeRecoverySpecification"]["PointInTimeRecoveryEnabled"] is True
+
+
+def test_bucket_stays_private_and_tls_only():
+    b = RES["ListingsBucket"]["Properties"]
+    assert all(b["PublicAccessBlockConfiguration"].values())
+    stmt = RES["ListingsBucketPolicy"]["Properties"]["PolicyDocument"]["Statement"][0]
+    assert stmt["Effect"] == "Deny" and stmt["Condition"]["Bool"]["aws:SecureTransport"] == "false"
