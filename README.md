@@ -52,7 +52,7 @@ flowchart LR
 | Something going wrong live | Kill switch checked at the start of a turn and again mid-run | `src/agent.py` |
 | Real data leaking into a dev tool | Startup guards refuse configurations that could send real data to tracing | `src/guards.py` |
 | Untrusted output in the browser | Cards built with `createElement`/`textContent` only; photos limited to a fixed pool | `src/cards.py`, `src/static/index.html` |
-| Accountability | Structured audit log of events and counts, never message text or tool inputs | `src/audit.py` |
+| Accountability | Hash-chained audit log: each record carries a SHA-256 hash and the previous record's hash, and `verify_chain()` detects edits or gaps. Events and counts only, never message text or tool inputs. In Lambda each container keeps its own chain | `src/audit.py` |
 | Lead privacy | The agent can write leads but never read them back | `src/leads.py` |
 | Fake data presented as real | Build and generator both refuse non-mock data; the reply shows the real publish time | `scripts/build_lambda.py`, `src/generator.py`, `src/listings.py` |
 | Steering through maps | The map highlights the searched city only: no pins, no demographic, crime or school overlays | `src/citymap.py`, `src/static/index.html` |
