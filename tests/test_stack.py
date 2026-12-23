@@ -62,3 +62,10 @@ def test_log_groups_are_the_two_lambda_groups():
     gen = RES["GeneratorLogGroup"]["Properties"]
     assert gen["LogGroupName"] == "/aws/lambda/re-agent-listings-generator"
     assert gen["RetentionInDays"] == 30
+
+
+def test_every_log_group_expires_after_30_days():
+    """Operational logs are deleted after 30 days (data minimisation); no group keeps logs forever."""
+    for name, res in RES.items():
+        if res["Type"] == "AWS::Logs::LogGroup":
+            assert res["Properties"].get("RetentionInDays") == 30, name

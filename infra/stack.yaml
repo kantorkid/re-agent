@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  re-agent data layer, Phase 1 of importing the live stack into CloudFormation:
-  four DynamoDB tables and the listings bucket. These resources already exist and
-  are imported, never created. Every resource is retained if removed from the stack.
-  Values mirror a live snapshot taken 2026-12-23.
+  re-agent stack, built up by importing the live, hand-built resources in phases.
+  Phase 1: four DynamoDB tables and the listings bucket. Phase 2a: the two Lambda
+  log groups. Imported resources are never recreated, and every resource is
+  retained if removed from the stack.
 
 Resources:
   SessionsTable:
@@ -139,6 +139,7 @@ Resources:
     Properties:
       LogGroupName: /aws/lambda/re-agent
       LogGroupClass: STANDARD
+      RetentionInDays: 30
 
   GeneratorLogGroup:
     Type: AWS::Logs::LogGroup
