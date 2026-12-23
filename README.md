@@ -12,6 +12,7 @@ A public demo of an LLM agent that helps home buyers search listings, built the 
 
 - Searches listings by city, price, beds, baths and property type, and shows result cards with photos
 - Answers questions about the listings it found, citing when the data was last updated
+- Replies with a short summary and highlights the searched city on a map (city level only: no pins, no overlays)
 - Captures a buyer's contact details as a lead when they ask to be contacted
 - Declines what a chatbot shouldn't do in real estate (pricing opinions, comparables, steering) and hands off to a human
 
@@ -36,7 +37,7 @@ flowchart LR
 1. **Entry checks:** kill switch, pre-screen for questions that need a licensed human, and an off-topic filter, all before any model call
 2. **Model turn:** Claude chooses tools, and every call goes through a single dispatcher (`src/dispatcher.py`). Tool results are screened for injected instructions before they go back to the model. A turn limit stops runaway loops
 3. **Gate:** each draft reply is checked twice, by deterministic compliance rules and by a separate model call acting as a semantic judge. A blocked draft is replaced with a safe fallback and escalated for human review
-4. **Reply:** listing cards are built only from search results returned *in this turn* and named in the reply
+4. **Reply:** a short summary. Listing cards (up to 6) come only from the latest search *in this turn*, and only when the gate approved the reply, so a blocked or handed-off reply never shows cards
 
 ## Governance controls
 
@@ -54,23 +55,31 @@ flowchart LR
 | Accountability | Structured audit log of events and counts, never message text or tool inputs | `src/audit.py` |
 | Lead privacy | The agent can write leads but never read them back | `src/leads.py` |
 | Fake data presented as real | Build and generator both refuse non-mock data; the reply shows the real publish time | `scripts/build_lambda.py`, `src/generator.py`, `src/listings.py` |
+| Steering through maps | The map highlights the searched city only: no pins, no demographic, crime or school overlays | `src/citymap.py`, `src/static/index.html` |
+| Cards contradicting a blocked reply | Cards are attached only after the gate approves the reply | `src/agent.py`, `src/cards.py` |
+| Bypassing CloudFront | Origin secret read from Secrets Manager by ARN, cached per container; if it can't be read, every request is rejected | `src/origin_secret.py` |
+| Malformed input reaching storage | Session IDs must be a UUIDv4 before any lookup | `src/web.py` |
+| Over-broad or drifting infrastructure | SAM template with every identifier as a parameter, data mode locked to mock; tests run cfn-lint and assert least privilege | `template.yaml`, `tests/test_template.py` |
 
 ## Security posture
 
 - **No static model key in production.** Lambda authenticates to Anthropic with workload identity federation, scoped to inference in one workspace.
-- **Origin verification.** The Lambda Function URL only serves requests that carry CloudFront's secret header. The trade-offs of doing this on the CloudFront Free plan are recorded in [ADR 0001](docs/decisions/0001-origin-verification-demo-mode.md).
-- **Least privilege.** The agent role can read one S3 object. The generator role can read and write that one object. The scheduler role can invoke only the generator. See `infra/`.
+- **Origin verification.** The Lambda Function URL only serves requests that carry CloudFront's secret header. The header value lives in Secrets Manager; the Lambda reads it by ARN and fails closed if it can't. The trade-offs of doing this on the CloudFront Free plan are recorded in [ADR 0001](docs/decisions/0001-origin-verification-demo-mode.md).
+- **Least privilege.** The agent role can read one S3 object and one secret, and can write leads but never read them. The generator role can read and write that one object. The scheduler role can invoke only the generator. See `template.yaml` and `infra/`.
+- **Infrastructure described as code.** `template.yaml` (SAM) mirrors the live stack with no account IDs or secrets in it. It does not manage the live resources yet; see [infra/README.md](infra/README.md).
 - **Fail closed.** If S3 is unavailable the agent falls back to bundled mock data and logs it; if the model API fails the user gets a hand-off message; an alarm fires on any tool error or fallback.
-- **Repository hygiene.** Secret scanning with push protection, Dependabot, and CodeQL are enabled; secrets live only in the Lambda environment and CloudFront config, never in git.
+- **Repository hygiene.** Secret scanning with push protection, Dependabot, and CodeQL are enabled; secrets live only in Secrets Manager and the CloudFront config, never in git or Lambda environment variables. Dependencies are checked with `pip-audit`.
 
 ## Testing
 
-**389 tests** across 38 files. They run in about 10 seconds with no network and no real AWS:
+**463 tests** across 43 files. They run in about 10 seconds with no network and no real AWS:
 
 - **Network is blocked at the socket level** for every test, so nothing can reach a real API by accident.
 - **AWS is mocked** with `moto`.
 - **Every change goes red → green → break-it.** A failing test is written first, then the code that makes it pass. Then the protection is removed on purpose to prove the test catches it.
 - **A pre-commit hook** (`hooks/pre-commit`) runs the full suite and blocks the commit on any failure.
+- **Infrastructure is tested too.** `tests/test_template.py` lints `template.yaml` with cfn-lint and checks for hard-coded identifiers, mock-only data and least-privilege IAM.
+- **Dependency audit** is run by hand with `pip-audit -r requirements.txt`, because it needs the network and the tests block it.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -94,9 +103,10 @@ pytest -q
 ```
 src/            agent, tools, guards and web app (FastAPI, served by Lambda)
 src/static/     the chat page
-tests/          38 test files
+tests/          43 test files
 scripts/        Lambda build, photo preparation
-infra/          IAM policy, CloudFront Function, listings pipeline
+template.yaml   SAM template describing the stack
+infra/          IAM policy, CloudFront Function, listings pipeline, template notes
 redteam/        attack harness (outputs not committed)
 data/           bundled mock listings
 docs/decisions/ architecture decision records
@@ -105,7 +115,7 @@ hooks/          pre-commit hook
 
 ## Status and roadmap
 
-This is a portfolio demo running on mock data. Using real listings would require MLS and broker approval. Planned next: infrastructure as code (SAM) with the origin secret in Secrets Manager plus rotation, a scheduled live attack suite, and `frame-ancestors` restrictions.
+This is a portfolio demo running on mock data. Using real listings would require MLS and broker approval. Recently done: origin secret moved to Secrets Manager, a SAM template describing the stack, the city map, and short summary replies. Planned next: importing the live resources so the template manages them, origin-secret rotation, email alerts for saved searches, a scheduled live attack suite, and `frame-ancestors` restrictions.
 
 ---
 
