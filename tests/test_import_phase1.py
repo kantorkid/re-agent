@@ -47,3 +47,10 @@ def test_bucket_stays_private_and_tls_only():
     assert all(b["PublicAccessBlockConfiguration"].values())
     stmt = RES["ListingsBucketPolicy"]["Properties"]["PolicyDocument"]["Statement"][0]
     assert stmt["Effect"] == "Deny" and stmt["Condition"]["Bool"]["aws:SecureTransport"] == "false"
+
+
+def test_bucket_matches_live_extras_so_updates_cannot_drop_them():
+    b = RES["ListingsBucket"]["Properties"]
+    rule = b["BucketEncryption"]["ServerSideEncryptionConfiguration"][0]
+    assert rule["BlockedEncryptionTypes"]["EncryptionType"] == ["SSE-C"]
+    assert b["LifecycleConfiguration"]["TransitionDefaultMinimumObjectSize"] == "all_storage_classes_128K"

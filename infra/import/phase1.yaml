@@ -92,6 +92,9 @@ Resources:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
             BucketKeyEnabled: false
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         IgnorePublicAcls: true
@@ -101,6 +104,7 @@ Resources:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
       LifecycleConfiguration:
+        TransitionDefaultMinimumObjectSize: all_storage_classes_128K
         Rules:
           - Id: expire-old-versions
             Status: Enabled
