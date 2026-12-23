@@ -13,6 +13,26 @@ Parameters:
       Full ARN of the re-agent/origin-verify secret, including its random suffix.
       Passed in at deploy time so the ARN never appears in this public repo.
     AllowedPattern: "^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:re-agent/origin-verify-[A-Za-z0-9]{6}$"
+  AnthropicFederationRuleId:
+    Type: String
+    NoEcho: true
+    Description: Anthropic workload identity federation rule ID. Entered at deploy time; never stored in the repo.
+    MinLength: 1
+  AnthropicOrganizationId:
+    Type: String
+    NoEcho: true
+    Description: Anthropic organization ID for workload identity federation.
+    MinLength: 1
+  AnthropicServiceAccountId:
+    Type: String
+    NoEcho: true
+    Description: Anthropic service account ID for workload identity federation.
+    MinLength: 1
+  AnthropicWorkspaceId:
+    Type: String
+    NoEcho: true
+    Description: Anthropic workspace ID the agent is scoped to.
+    MinLength: 1
 
 Resources:
   SessionsTable:
@@ -458,3 +478,128 @@ Resources:
             Condition:
               Bool:
                 "aws:SecureTransport": "false"
+
+  ChatFunction:
+    Type: AWS::Lambda::Function
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      FunctionName: re-agent
+      Runtime: python3.12
+      Handler: src.lambda_handler.handler
+      Architectures:
+        - arm64
+      MemorySize: 1024
+      EphemeralStorage:
+        Size: 512
+      Timeout: 60
+      ReservedConcurrentExecutions: 10
+      RecursiveLoop: Terminate
+      TracingConfig:
+        Mode: PassThrough
+      Role:
+        Fn::GetAtt: [ChatRole, Arn]
+      LoggingConfig:
+        LogFormat: Text
+        LogGroup:
+          Ref: ChatLogGroup
+      # Code is deployed with `aws lambda update-function-code`. This points at the bootstrap copy
+      # of the package that was live at import; CloudFormation redeploys code only if it changes.
+      Code:
+        S3Bucket:
+          Ref: ArtifactsBucket
+        S3Key: lambda/re-agent/re-agent-bootstrap.zip
+      Environment:
+        Variables:
+          ANTHROPIC_FEDERATION_RULE_ID:
+            Ref: AnthropicFederationRuleId
+          ANTHROPIC_ORGANIZATION_ID:
+            Ref: AnthropicOrganizationId
+          ANTHROPIC_SERVICE_ACCOUNT_ID:
+            Ref: AnthropicServiceAccountId
+          ANTHROPIC_WORKSPACE_ID:
+            Ref: AnthropicWorkspaceId
+          ORIGIN_VERIFY_SECRET_ARN:
+            Ref: OriginVerifySecretArn
+          SESSIONS_TABLE:
+            Ref: SessionsTable
+          RATELIMIT_TABLE:
+            Ref: RateLimitsTable
+          LEADS_TABLE:
+            Ref: LeadsTable
+          REVIEWS_TABLE:
+            Ref: ReviewsTable
+          LISTINGS_BUCKET:
+            Ref: ListingsBucket
+          LISTINGS_KEY: listings.json
+          AUDIT_SINK: stdout
+          BASE_PATH: /agent
+          DATA_MODE: mock
+          STORAGE: dynamo
+
+  ChatFunctionUrl:
+    Type: AWS::Lambda::Url
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TargetFunctionArn:
+        Fn::GetAtt: [ChatFunction, Arn]
+      AuthType: NONE
+      InvokeMode: BUFFERED
+
+  ChatUrlPublicAccessPermission:
+    Type: AWS::Lambda::Permission
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      FunctionName:
+        Ref: ChatFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  ChatUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      FunctionName:
+        Ref: ChatFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  GeneratorFunction:
+    Type: AWS::Lambda::Function
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      FunctionName: re-agent-listings-generator
+      Runtime: python3.12
+      Handler: src.generator.handler
+      Architectures:
+        - arm64
+      MemorySize: 512
+      EphemeralStorage:
+        Size: 512
+      Timeout: 60
+      ReservedConcurrentExecutions: 1
+      TracingConfig:
+        Mode: PassThrough
+      Role:
+        Fn::GetAtt: [GeneratorRole, Arn]
+      LoggingConfig:
+        LogFormat: Text
+        LogGroup:
+          Ref: GeneratorLogGroup
+      Code:
+        S3Bucket:
+          Ref: ArtifactsBucket
+        S3Key: lambda/re-agent-listings-generator/re-agent-listings-generator-bootstrap.zip
+      Environment:
+        Variables:
+          LISTINGS_BUCKET:
+            Ref: ListingsBucket
+          LISTINGS_KEY: listings.json
+          DATA_MODE: mock
+          AUDIT_SINK: stdout

@@ -32,7 +32,9 @@ def test_exactly_the_imported_resources():
                         "ChatLogGroup", "GeneratorLogGroup",
                         "ChatRole", "GeneratorRole", "SchedulerRole", "AlertsTopic",
                         "GeneratorErrorsAlarm", "ListingsStaleAlarm", "ToolErrorsAlarm",
-                        "ListingsSchedule", "ArtifactsBucket", "ArtifactsBucketPolicy"}
+                        "ListingsSchedule", "ArtifactsBucket", "ArtifactsBucketPolicy",
+                        "ChatFunction", "ChatFunctionUrl", "ChatUrlPublicAccessPermission",
+                        "ChatUrlInvokePermission", "GeneratorFunction"}
 
 
 def test_no_account_id_or_outputs():
@@ -140,3 +142,57 @@ def test_artifacts_bucket_is_private_versioned_and_tls_only():
     assert rule["BlockedEncryptionTypes"]["EncryptionType"] == ["SSE-C"]
     stmt = RES["ArtifactsBucketPolicy"]["Properties"]["PolicyDocument"]["Statement"][0]
     assert stmt["Effect"] == "Deny" and stmt["Condition"]["Bool"]["aws:SecureTransport"] == "false"
+
+
+WIF_PARAMS = ("AnthropicFederationRuleId", "AnthropicOrganizationId",
+              "AnthropicServiceAccountId", "AnthropicWorkspaceId")
+
+
+def _env(fn):
+    return RES[fn]["Properties"]["Environment"]["Variables"]
+
+
+def test_lambdas_only_ever_run_on_mock_data():
+    for fn in ("ChatFunction", "GeneratorFunction"):
+        assert _env(fn)["DATA_MODE"] == "mock", fn
+
+
+def test_identity_ids_are_noecho_parameters_never_literals():
+    """The workload identity IDs and the secret ARN reach Lambda only through NoEcho parameters."""
+    params = TPL["Parameters"]
+    for name in WIF_PARAMS + ("OriginVerifySecretArn",):
+        assert params[name]["NoEcho"] is True and "Default" not in params[name], name
+    env = _env("ChatFunction")
+    for var, param in zip(("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID",
+                           "ANTHROPIC_SERVICE_ACCOUNT_ID", "ANTHROPIC_WORKSPACE_ID"), WIF_PARAMS):
+        assert env[var] == {"Ref": param}, var
+    assert env["ORIGIN_VERIFY_SECRET_ARN"] == {"Ref": "OriginVerifySecretArn"}
+
+
+def test_lambda_code_comes_only_from_the_artifacts_bucket():
+    for fn in ("ChatFunction", "GeneratorFunction"):
+        code = RES[fn]["Properties"]["Code"]
+        assert code["S3Bucket"] == {"Ref": "ArtifactsBucket"}, fn
+        assert code["S3Key"].startswith("lambda/"), fn
+        assert "ZipFile" not in code, fn
+
+
+def test_reserved_concurrency_caps_cost_and_load():
+    assert RES["ChatFunction"]["Properties"]["ReservedConcurrentExecutions"] == 10
+    assert RES["GeneratorFunction"]["Properties"]["ReservedConcurrentExecutions"] == 1
+
+
+def test_lambdas_log_to_their_30_day_groups():
+    assert RES["ChatFunction"]["Properties"]["LoggingConfig"]["LogGroup"] == {"Ref": "ChatLogGroup"}
+    assert RES["GeneratorFunction"]["Properties"]["LoggingConfig"]["LogGroup"] == {"Ref": "GeneratorLogGroup"}
+
+
+def test_public_invoke_is_only_possible_through_the_function_url():
+    """Anyone may call the URL, but nobody outside the account may invoke the function directly."""
+    assert RES["ChatFunctionUrl"]["Properties"]["AuthType"] == "NONE"
+    perms = {k: r["Properties"] for k, r in RES.items() if r["Type"] == "AWS::Lambda::Permission"}
+    assert set(perms) == {"ChatUrlPublicAccessPermission", "ChatUrlInvokePermission"}
+    pub = perms["ChatUrlPublicAccessPermission"]
+    assert pub["Action"] == "lambda:InvokeFunctionUrl" and pub["FunctionUrlAuthType"] == "NONE"
+    inv = perms["ChatUrlInvokePermission"]
+    assert inv["Action"] == "lambda:InvokeFunction" and inv["InvokedViaFunctionUrl"] is True
