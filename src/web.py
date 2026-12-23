@@ -72,6 +72,26 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
 
 
+SECURITY_HEADERS = {
+    # The homepage embeds /agent in a same-origin iframe; no other site may frame it.
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",  # older browsers that ignore frame-ancestors
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    # Registered after the origin check, so it runs outermost: every response gets
+    # these headers, including origin-check rejections. Assigned, not defaulted,
+    # so no route can weaken them.
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers[name] = value
+    return response
+
+
 @app.get("/")
 def page():
     return FileResponse(PAGE)
