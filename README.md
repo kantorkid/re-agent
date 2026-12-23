@@ -1,5 +1,7 @@
 # re-agent — a governed real-estate chat agent
 
+[![tests](https://github.com/kantorkid/re-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/kantorkid/re-agent/actions/workflows/tests.yml)
+
 A public demo of an LLM agent that helps home buyers search listings, built the way a regulated business would need it built: every reply passes compliance checks, every tool result is screened before the model sees it, and the whole system fails closed.
 
 **Live demo:** [jakekantor.io/agent](https://www.jakekantor.io/agent) (also embedded in the "AI Agent — Real Estate Chatbot" card on [jakekantor.io](https://www.jakekantor.io))
@@ -72,7 +74,7 @@ flowchart LR
 
 ## Testing
 
-**463 tests** across 43 files. They run in about 10 seconds with no network and no real AWS:
+**465 passing tests** across 44 files, run on every push by GitHub Actions. They run in about 10 seconds with no network and no real AWS:
 
 - **Network is blocked at the socket level** for every test, so nothing can reach a real API by accident.
 - **AWS is mocked** with `moto`.
@@ -103,7 +105,7 @@ pytest -q
 ```
 src/            agent, tools, guards and web app (FastAPI, served by Lambda)
 src/static/     the chat page
-tests/          43 test files
+tests/          44 test files
 scripts/        Lambda build, photo preparation
 template.yaml   SAM template describing the stack
 infra/          IAM policy, CloudFront Function, listings pipeline, template notes
@@ -111,6 +113,7 @@ redteam/        attack harness (outputs not committed)
 data/           bundled mock listings
 docs/decisions/ architecture decision records
 hooks/          pre-commit hook
+.github/        CI: the full test suite on every push and pull request
 ```
 
 ## Status and roadmap
