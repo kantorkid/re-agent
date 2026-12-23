@@ -29,10 +29,8 @@ RATE_LIMIT_DETAIL = "Too many requests. Please wait a moment and try again."
 LIMITER = MemoryRateLimiter()
 
 
-ORIGIN_SECRET_ENV = "ORIGIN_VERIFY_SECRET"
-
-def origin_secret():
-    return os.environ.get(ORIGIN_SECRET_ENV, "")
+# Secrets Manager by ARN in production (cached, fails closed); plain env var for local runs.
+from src.origin_secret import PLAIN_ENV as ORIGIN_SECRET_ENV, origin_secret  # noqa: E402
 
 VIEWER_HEADER = "x-viewer-ip"  # written by the re-agent-viewer-ip CloudFront Function; viewer-sent values are overwritten
 
