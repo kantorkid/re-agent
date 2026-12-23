@@ -1,4 +1,4 @@
-"""Phase 1 import template: the data layer must be adopted, never recreated or deleted."""
+"""The re-agent stack template: imported resources must be adopted, never recreated or deleted."""
 import re
 import shutil
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-PATH = Path(__file__).resolve().parent.parent / "infra" / "import" / "phase1.yaml"
+PATH = Path(__file__).resolve().parent.parent / "infra" / "stack.yaml"
 TEXT = PATH.read_text()
 TPL = yaml.safe_load(TEXT)
 RES = TPL["Resources"]
@@ -26,9 +26,10 @@ def test_every_resource_is_retained_on_delete_and_replace():
         assert res.get("UpdateReplacePolicy") == "Retain", name
 
 
-def test_exactly_the_phase1_resources():
+def test_exactly_the_imported_resources():
     assert set(RES) == {"SessionsTable", "RateLimitsTable", "LeadsTable", "ReviewsTable",
-                        "ListingsBucket", "ListingsBucketPolicy"}
+                        "ListingsBucket", "ListingsBucketPolicy",
+                        "ChatLogGroup", "GeneratorLogGroup"}
 
 
 def test_no_account_id_or_outputs():
@@ -54,3 +55,10 @@ def test_bucket_matches_live_extras_so_updates_cannot_drop_them():
     rule = b["BucketEncryption"]["ServerSideEncryptionConfiguration"][0]
     assert rule["BlockedEncryptionTypes"]["EncryptionType"] == ["SSE-C"]
     assert b["LifecycleConfiguration"]["TransitionDefaultMinimumObjectSize"] == "all_storage_classes_128K"
+
+
+def test_log_groups_are_the_two_lambda_groups():
+    assert RES["ChatLogGroup"]["Properties"]["LogGroupName"] == "/aws/lambda/re-agent"
+    gen = RES["GeneratorLogGroup"]["Properties"]
+    assert gen["LogGroupName"] == "/aws/lambda/re-agent-listings-generator"
+    assert gen["RetentionInDays"] == 30

@@ -131,3 +131,20 @@ Resources:
             Condition:
               Bool:
                 "aws:SecureTransport": "false"
+
+  ChatLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: /aws/lambda/re-agent
+      LogGroupClass: STANDARD
+
+  GeneratorLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      LogGroupName: /aws/lambda/re-agent-listings-generator
+      LogGroupClass: STANDARD
+      RetentionInDays: 30
