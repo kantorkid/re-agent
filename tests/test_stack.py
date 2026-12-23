@@ -32,7 +32,7 @@ def test_exactly_the_imported_resources():
                         "ChatLogGroup", "GeneratorLogGroup",
                         "ChatRole", "GeneratorRole", "SchedulerRole", "AlertsTopic",
                         "GeneratorErrorsAlarm", "ListingsStaleAlarm", "ToolErrorsAlarm",
-                        "ListingsSchedule"}
+                        "ListingsSchedule", "ArtifactsBucket", "ArtifactsBucketPolicy"}
 
 
 def test_no_account_id_or_outputs():
@@ -127,3 +127,16 @@ def test_every_role_trusts_only_this_account():
         for st in RES[name]["Properties"]["AssumeRolePolicyDocument"]["Statement"]:
             cond = st.get("Condition", {}).get("StringEquals", {})
             assert cond.get("aws:SourceAccount") == {"Ref": "AWS::AccountId"}, name
+
+
+def test_artifacts_bucket_is_private_versioned_and_tls_only():
+    """Holds Lambda code packages: private, versioned (so a release can be traced and rolled back), TLS-only."""
+    b = RES["ArtifactsBucket"]["Properties"]
+    assert b["BucketName"] == {"Fn::Sub": "re-agent-artifacts-${AWS::AccountId}"}
+    assert all(b["PublicAccessBlockConfiguration"].values())
+    assert b["VersioningConfiguration"]["Status"] == "Enabled"
+    assert b["OwnershipControls"]["Rules"][0]["ObjectOwnership"] == "BucketOwnerEnforced"
+    rule = b["BucketEncryption"]["ServerSideEncryptionConfiguration"][0]
+    assert rule["BlockedEncryptionTypes"]["EncryptionType"] == ["SSE-C"]
+    stmt = RES["ArtifactsBucketPolicy"]["Properties"]["PolicyDocument"]["Statement"][0]
+    assert stmt["Effect"] == "Deny" and stmt["Condition"]["Bool"]["aws:SecureTransport"] == "false"
