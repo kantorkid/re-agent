@@ -1,6 +1,7 @@
 import hmac
 import ipaddress
 import os
+import re
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -62,9 +63,12 @@ def enforce(scope, request, limit, window_seconds):
     if not LIMITER.allow(f"{scope}:{client_ip(request)}", limit, window_seconds):
         raise HTTPException(status_code=429, detail=RATE_LIMIT_DETAIL)
 
+SESSION_ID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")  # str(uuid.uuid4())
+
+
 class ChatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    session_id: str
+    session_id: str = Field(max_length=64)
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
 
 
@@ -82,6 +86,8 @@ def new_session(request: Request):
 @app.post("/chat")
 def chat(body: ChatIn, request: Request):
     enforce("chat", request, CHATS_PER_MINUTE, 60)
+    if not SESSION_ID_RE.fullmatch(body.session_id):   # malformed: never reaches the store
+        raise HTTPException(status_code=404, detail="unknown session")
     messages = STORE.get(body.session_id)
     if messages is None:
         raise HTTPException(status_code=404, detail="unknown session")
