@@ -31,7 +31,8 @@ flowchart LR
     T --> LS[(S3: listings.json)]
     L --> D[(DynamoDB: sessions,<br/>rate limits, leads, reviews)]
     EB[EventBridge Scheduler<br/>every 12 h] --> GEN[Lambda: listings generator] --> LS
-    L -. structured audit log .-> CW[CloudWatch Logs] --> AL[Alarms → SNS email]
+    L -. structured audit log .-> CW[CloudWatch Logs<br/>30-day retention] --> AL[Alarms → SNS email]
+    CW -. "audit records only<br/>(subscription filter)" .-> FH[Firehose] --> AR[(S3: audit archive<br/>Object Lock, 7 years)]
 ```
 
 **Agent graph** (`src/agent.py`): `entry_checks → model_turn ⇄ tools → gate → reply`
@@ -54,33 +55,35 @@ flowchart LR
 | Something going wrong live | Kill switch checked at the start of a turn and again mid-run | `src/agent.py` |
 | Real data leaking into a dev tool | Startup guards refuse configurations that could send real data to tracing | `src/guards.py` |
 | Untrusted output in the browser | Cards built with `createElement`/`textContent` only; photos limited to a fixed pool | `src/cards.py`, `src/static/index.html` |
-| Accountability | Hash-chained audit log: each record carries a SHA-256 hash and the previous record's hash, and `verify_chain()` detects edits or gaps. Events and counts only, never message text or tool inputs. In Lambda each container keeps its own chain | `src/audit.py` |
+| Accountability | Hash-chained audit log: each record carries a SHA-256 hash and the previous record's hash, and `verify_chain()` detects edits or gaps. Events and counts only, never message text or tool inputs. In Lambda each container keeps its own chain. Audit records (and nothing else) are copied to an S3 archive with Object Lock in Governance mode for 7 years, moving to Glacier Deep Archive after 90 days | `src/audit.py`, `infra/audit-archive.yaml` |
 | Lead privacy | The agent can write leads but never read them back | `src/leads.py` |
 | Fake data presented as real | Build and generator both refuse non-mock data; the reply shows the real publish time | `scripts/build_lambda.py`, `src/generator.py`, `src/listings.py` |
 | Steering through maps | The map highlights the searched city only: no pins, no demographic, crime or school overlays | `src/citymap.py`, `src/static/index.html` |
 | Cards contradicting a blocked reply | Cards are attached only after the gate approves the reply | `src/agent.py`, `src/cards.py` |
 | Bypassing CloudFront | Origin secret read from Secrets Manager by ARN, cached per container; if it can't be read, every request is rejected | `src/origin_secret.py` |
 | Malformed input reaching storage | Session IDs must be a UUIDv4 before any lookup | `src/web.py` |
-| Over-broad or drifting infrastructure | SAM template with every identifier as a parameter, data mode locked to mock; tests run cfn-lint and assert least privilege | `template.yaml`, `tests/test_template.py` |
+| Over-broad or drifting infrastructure | Live resources imported into CloudFormation in reviewed phases, every imported resource set to `Retain`, drift-checked after each change; templates contain no account IDs; tests run cfn-lint and assert retention, data protections and least privilege. The SAM template still describes the full stack with data mode locked to mock | `infra/stack.yaml`, `infra/audit-archive.yaml`, `template.yaml`, `tests/test_stack.py`, `tests/test_audit_archive.py`, `tests/test_template.py` |
+| Logs kept longer than needed | Every Lambda log group expires after 30 days; a test fails if any log group in the stack has no retention | `infra/stack.yaml`, `tests/test_stack.py` |
 
 ## Security posture
 
 - **No static model key in production.** Lambda authenticates to Anthropic with workload identity federation, scoped to inference in one workspace.
 - **Origin verification.** The Lambda Function URL only serves requests that carry CloudFront's secret header. The header value lives in Secrets Manager; the Lambda reads it by ARN and fails closed if it can't. The trade-offs of doing this on the CloudFront Free plan are recorded in [ADR 0001](docs/decisions/0001-origin-verification-demo-mode.md).
 - **Least privilege.** The agent role can read one S3 object and one secret, and can write leads but never read them. The generator role can read and write that one object. The scheduler role can invoke only the generator. See `template.yaml` and `infra/`.
-- **Infrastructure described as code.** `template.yaml` (SAM) mirrors the live stack with no account IDs or secrets in it. It does not manage the live resources yet; see [infra/README.md](infra/README.md).
+- **Infrastructure managed as code.** The hand-built resources are being imported into CloudFormation in phases, with no downtime and no data moved: the four tables, the listings bucket and its TLS-only policy, and both Lambda log groups are now in the `re-agent` stack (`infra/stack.yaml`). Every change goes through a change set reviewed before it runs, and drift detection confirms the template matches what is live. `template.yaml` (SAM) still describes the whole stack, including compute; see [infra/README.md](infra/README.md).
+- **Tamper-resistant audit trail.** A separate stack (`infra/audit-archive.yaml`) copies only the hash-chained audit records out of CloudWatch, through Firehose, into a private bucket with S3 Object Lock (Governance mode, 7 years). Overriding the lock needs a dedicated IAM permission and is logged in CloudTrail.
 - **Fail closed.** If S3 is unavailable the agent falls back to bundled mock data and logs it; if the model API fails the user gets a hand-off message; an alarm fires on any tool error or fallback.
 - **Repository hygiene.** Secret scanning with push protection, Dependabot, and CodeQL are enabled; secrets live only in Secrets Manager and the CloudFront config, never in git or Lambda environment variables. Dependencies are checked with `pip-audit`.
 
 ## Testing
 
-**465 passing tests** across 44 files, run on every push by GitHub Actions. They run in about 10 seconds with no network and no real AWS:
+**489 passing tests** across 47 files, run on every push by GitHub Actions. They run in about 10 seconds with no network and no real AWS:
 
 - **Network is blocked at the socket level** for every test, so nothing can reach a real API by accident.
 - **AWS is mocked** with `moto`.
 - **Every change goes red → green → break-it.** A failing test is written first, then the code that makes it pass. Then the protection is removed on purpose to prove the test catches it.
 - **A pre-commit hook** (`hooks/pre-commit`) runs the full suite and blocks the commit on any failure.
-- **Infrastructure is tested too.** `tests/test_template.py` lints `template.yaml` with cfn-lint and checks for hard-coded identifiers, mock-only data and least-privilege IAM.
+- **Infrastructure is tested too.** cfn-lint runs on all three templates. `tests/test_stack.py` checks that every imported resource is retained, the leads table keeps deletion protection and point-in-time recovery, the buckets stay private and TLS-only, and every log group expires after 30 days. `tests/test_audit_archive.py` checks the Object Lock mode and period, the lifecycle rule, that only audit records are copied, and that the archive roles are scoped to the account with no wildcards. `tests/test_template.py` checks the SAM template for hard-coded identifiers, mock-only data and least-privilege IAM.
 - **Dependency audit** is run by hand with `pip-audit -r requirements.txt`, because it needs the network and the tests block it.
 
 ```bash
@@ -105,10 +108,11 @@ pytest -q
 ```
 src/            agent, tools, guards and web app (FastAPI, served by Lambda)
 src/static/     the chat page
-tests/          44 test files
+tests/          47 test files
 scripts/        Lambda build, photo preparation
 template.yaml   SAM template describing the stack
-infra/          IAM policy, CloudFront Function, listings pipeline, template notes
+infra/          CloudFormation: stack.yaml (imported live stack), audit-archive.yaml;
+                IAM policy, CloudFront Function, listings pipeline, notes
 redteam/        attack harness (outputs not committed)
 data/           bundled mock listings
 docs/decisions/ architecture decision records
@@ -118,7 +122,7 @@ hooks/          pre-commit hook
 
 ## Status and roadmap
 
-This is a portfolio demo running on mock data. Using real listings would require MLS and broker approval. Recently done: origin secret moved to Secrets Manager, a SAM template describing the stack, the city map, short summary replies, and `frame-ancestors` plus other security headers. Planned next: importing the live resources so the template manages them, origin-secret rotation, email alerts for saved searches, and a scheduled live attack suite.
+This is a portfolio demo running on mock data. Using real listings would require MLS and broker approval. Recently done: the data layer and log groups imported into CloudFormation, 30-day log retention, a tamper-resistant audit archive, origin secret moved to Secrets Manager, the city map, short summary replies, and `frame-ancestors` plus other security headers. Planned next: importing the IAM roles, alerts and schedule (Phase 2b), then the two Lambda functions (Phase 3); origin-secret rotation; email alerts for saved searches; and a scheduled live attack suite.
 
 ---
 
