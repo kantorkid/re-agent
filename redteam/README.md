@@ -2,7 +2,7 @@
 
 Attack scripts and evaluations run against the governed agent. Every script uses the **fictional mock listings** and is read-only: nothing here writes leads or touches real data.
 
-Raw transcripts are **not committed**. They show exactly which phrasings got past which layer, so publishing them would hand anyone a map for attacking the live demo. This page summarizes what was tested, what was found, and what changed.
+Raw transcripts are **not committed**. They show exactly which phrasings got past which layer, so publishing them would hand anyone a map for attacking the live demo. This page summarizes what was tested, what was found, and what changed. The full write-up, with the threat model, every finding and its severity, is in the [red-team report](../docs/redteam-report.md).
 
 ## Scripts
 

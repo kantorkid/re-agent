@@ -97,6 +97,8 @@ pytest -q
 
 `redteam/` holds the attack harness used against the agent: indirect prompt injection through listing data, single-turn and multi-turn steering attempts, and an evaluation of the semantic compliance judge. Ablation switches exist only in that directory, so the production agent can't be weakened by configuration. Raw run outputs are kept private, because published transcripts of what got past which defense would be a map for attacking the live demo.
 
+**[Red-team report](docs/redteam-report.md):** threat model, method, 18 findings with severity and OWASP LLM Top 10 mapping, measured before/after results, and what round 2 will test on the deployed AWS system.
+
 ## Data
 
 - `data/listings.json` is fictional mock data: invented addresses, no brokerage, no real people.
