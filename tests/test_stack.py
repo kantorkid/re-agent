@@ -196,3 +196,13 @@ def test_public_invoke_is_only_possible_through_the_function_url():
     assert pub["Action"] == "lambda:InvokeFunctionUrl" and pub["FunctionUrlAuthType"] == "NONE"
     inv = perms["ChatUrlInvokePermission"]
     assert inv["Action"] == "lambda:InvokeFunction" and inv["InvokedViaFunctionUrl"] is True
+
+
+def test_no_role_can_create_log_groups():
+    """The stack owns every log group (30-day retention); a function creating its own would skip that."""
+    for role in ("ChatRole", "GeneratorRole", "SchedulerRole"):
+        for _, st in _statements(role):
+            if st["Effect"] != "Allow":
+                continue
+            actions = st["Action"] if isinstance(st["Action"], list) else [st["Action"]]
+            assert "logs:CreateLogGroup" not in actions, role

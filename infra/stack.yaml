@@ -241,11 +241,6 @@ Resources:
                 Effect: Allow
                 Action: sts:GetWebIdentityToken
                 Resource: "*"
-              - Sid: LogGroup
-                Effect: Allow
-                Action: logs:CreateLogGroup
-                Resource:
-                  Fn::Sub: "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/re-agent"
               - Sid: LogStreams
                 Effect: Allow
                 Action:
