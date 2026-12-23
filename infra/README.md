@@ -37,12 +37,14 @@ in the file.
 
 | Stack | Template | How it was created | Resources |
 |---|---|---|---|
-| `re-agent` | `infra/stack.yaml` | Imported from the live, hand-built resources, one phase at a time | Phase 1: the four tables, the listings bucket and its policy. Phase 2a: both Lambda log groups |
+| `re-agent` | `infra/stack.yaml` | Imported from the live, hand-built resources, one phase at a time | Phase 1: the four tables, the listings bucket and its policy. Phase 2a: both Lambda log groups. Phase 2b: the three IAM roles, the alerts topic, three alarms and the listings schedule |
 | `re-agent-audit` | `infra/audit-archive.yaml` | Created new | Audit archive bucket (Object Lock, Governance, 7 years), Firehose stream, subscription filter (audit records only), two scoped roles, Firehose error log group |
 
 How each import is done: take a read-only snapshot of the live settings; write the template to match it exactly; review the import change set (every row must say Import); confirm drift detection reports `IN_SYNC`. Any real change, such as the 30-day log retention, is a separate change set afterwards. Every imported resource is `Retain`, both stacks have termination protection, and resource auto-import is off.
 
-Still managed by hand: the three IAM roles, the SNS topic, the alarms and the schedule (Phase 2b); both Lambda functions and the Function URL (Phase 3, which also drops `logs:CreateLogGroup` from the agent role). The SNS email subscription stays outside the templates so the address never enters the repo. CloudFront is shared with the portfolio site and budgets are account-wide, so both stay separate.
+After Phase 2b, a separate change set added `aws:SourceAccount` to the generator role's trust policy, so all three roles can be assumed only on behalf of this account. The origin secret's ARN is a `NoEcho` parameter, entered at deploy time.
+
+Still managed by hand: both Lambda functions and the Function URL (Phase 3, which also drops `logs:CreateLogGroup` from the agent role). The SNS email subscription stays outside the templates so the address never enters the repo. CloudFront is shared with the portfolio site and budgets are account-wide, so both stay separate.
 
 ## Notes from before the imports
 
