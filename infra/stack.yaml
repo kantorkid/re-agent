@@ -5,6 +5,15 @@ Description: >-
   log groups. Imported resources are never recreated, and every resource is
   retained if removed from the stack.
 
+Parameters:
+  OriginVerifySecretArn:
+    Type: String
+    NoEcho: true
+    Description: >-
+      Full ARN of the re-agent/origin-verify secret, including its random suffix.
+      Passed in at deploy time so the ARN never appears in this public repo.
+    AllowedPattern: "^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:re-agent/origin-verify-[A-Za-z0-9]{6}$"
+
 Resources:
   SessionsTable:
     Type: AWS::DynamoDB::Table
@@ -149,3 +158,244 @@ Resources:
       LogGroupName: /aws/lambda/re-agent-listings-generator
       LogGroupClass: STANDARD
       RetentionInDays: 30
+
+  ChatRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: re-agent-lambda
+      Description: Allows Lambda functions to call AWS services on your behalf.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                "aws:SourceAccount":
+                  Ref: AWS::AccountId
+      Policies:
+        - PolicyName: re-agent-runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Sessions
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                Resource:
+                  Fn::GetAtt: [SessionsTable, Arn]
+              - Sid: RateLimits
+                Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource:
+                  Fn::GetAtt: [RateLimitsTable, Arn]
+              - Sid: LeadsWriteOnly
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                Resource:
+                  Fn::GetAtt: [LeadsTable, Arn]
+              - Sid: LeadsNeverReadOrDelete
+                Effect: Deny
+                NotAction:
+                  - dynamodb:PutItem
+                Resource:
+                  Fn::GetAtt: [LeadsTable, Arn]
+              - Sid: Reviews
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:Query
+                  - dynamodb:BatchGetItem
+                  - dynamodb:BatchWriteItem
+                Resource:
+                  Fn::GetAtt: [ReviewsTable, Arn]
+              - Sid: AnthropicWIF
+                Effect: Allow
+                Action: sts:GetWebIdentityToken
+                Resource: "*"
+              - Sid: LogGroup
+                Effect: Allow
+                Action: logs:CreateLogGroup
+                Resource:
+                  Fn::Sub: "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/re-agent"
+              - Sid: LogStreams
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  Fn::Sub: "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/re-agent:*"
+        - PolicyName: read-listings-object
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  Fn::Sub: "${ListingsBucket.Arn}/listings.json"
+        - PolicyName: read-origin-verify-secret
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  Ref: OriginVerifySecretArn
+
+  GeneratorRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: re-agent-listings-generator
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: listings-object-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  Fn::Sub: "${ListingsBucket.Arn}/listings.json"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  Fn::GetAtt: [ListingsBucket, Arn]
+                Condition:
+                  StringEquals:
+                    "s3:prefix": listings.json
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource:
+                  Fn::Sub: "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/re-agent-listings-generator:*"
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: re-agent-listings-scheduler
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                "aws:SourceAccount":
+                  Ref: AWS::AccountId
+      Policies:
+        - PolicyName: invoke-generator-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  Fn::Sub: "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:re-agent-listings-generator"
+
+  AlertsTopic:
+    Type: AWS::SNS::Topic
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TopicName: re-agent-alerts
+
+  GeneratorErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AlarmName: re-agent-generator-errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: re-agent-listings-generator
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+      AlarmActions:
+        - Ref: AlertsTopic
+
+  ListingsStaleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AlarmName: re-agent-listings-stale
+      Namespace: ReAgent
+      MetricName: ListingsPublished
+      Statistic: Sum
+      Period: 86400
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      ActionsEnabled: true
+      AlarmActions:
+        - Ref: AlertsTopic
+
+  ToolErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AlarmName: re-agent-tool-errors
+      Namespace: ReAgent
+      MetricName: ToolErrors
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      ActionsEnabled: true
+      AlarmActions:
+        - Ref: AlertsTopic
+
+  ListingsSchedule:
+    Type: AWS::Scheduler::Schedule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: re-agent-listings-12h
+      GroupName: default
+      ScheduleExpression: rate(12 hours)
+      ScheduleExpressionTimezone: UTC
+      State: ENABLED
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn:
+          Fn::Sub: "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:re-agent-listings-generator"
+        RoleArn:
+          Fn::GetAtt: [SchedulerRole, Arn]
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 86400
+          MaximumRetryAttempts: 2

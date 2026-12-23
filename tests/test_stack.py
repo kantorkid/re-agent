@@ -29,7 +29,10 @@ def test_every_resource_is_retained_on_delete_and_replace():
 def test_exactly_the_imported_resources():
     assert set(RES) == {"SessionsTable", "RateLimitsTable", "LeadsTable", "ReviewsTable",
                         "ListingsBucket", "ListingsBucketPolicy",
-                        "ChatLogGroup", "GeneratorLogGroup"}
+                        "ChatLogGroup", "GeneratorLogGroup",
+                        "ChatRole", "GeneratorRole", "SchedulerRole", "AlertsTopic",
+                        "GeneratorErrorsAlarm", "ListingsStaleAlarm", "ToolErrorsAlarm",
+                        "ListingsSchedule"}
 
 
 def test_no_account_id_or_outputs():
@@ -69,3 +72,50 @@ def test_every_log_group_expires_after_30_days():
     for name, res in RES.items():
         if res["Type"] == "AWS::Logs::LogGroup":
             assert res["Properties"].get("RetentionInDays") == 30, name
+
+
+def _statements(role):
+    for pol in RES[role]["Properties"]["Policies"]:
+        for st in pol["PolicyDocument"]["Statement"]:
+            yield pol["PolicyName"], st
+
+
+def test_secret_arn_and_email_never_in_repo():
+    """The secret ARN (with its random suffix) and the alert email stay out of this public file."""
+    assert not re.search(r"secret:re-agent/origin-verify-[A-Za-z0-9]{6}\b", TEXT)
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", TEXT)
+    secret = [st for name, st in _statements("ChatRole") if name == "read-origin-verify-secret"]
+    assert secret[0]["Resource"] == {"Ref": "OriginVerifySecretArn"}
+
+
+def test_chat_role_writes_leads_but_can_never_read_them():
+    sts = {st.get("Sid"): st for _, st in _statements("ChatRole")}
+    assert sts["LeadsWriteOnly"]["Action"] == ["dynamodb:PutItem"]
+    deny = sts["LeadsNeverReadOrDelete"]
+    assert deny["Effect"] == "Deny" and deny["NotAction"] == ["dynamodb:PutItem"]
+    assert deny["Resource"] == {"Fn::GetAtt": ["LeadsTable", "Arn"]}
+
+
+def test_only_wildcard_resource_is_the_wif_token():
+    """AWS requires Resource "*" for sts:GetWebIdentityToken; nothing else may use it."""
+    for role in ("ChatRole", "GeneratorRole", "SchedulerRole"):
+        for _, st in _statements(role):
+            if st.get("Resource") == "*":
+                assert role == "ChatRole" and st["Action"] == "sts:GetWebIdentityToken"
+
+
+def test_scheduler_can_only_invoke_the_generator():
+    sts = list(_statements("SchedulerRole"))
+    assert len(sts) == 1 and sts[0][1]["Action"] == "lambda:InvokeFunction"
+    assert sts[0][1]["Resource"]["Fn::Sub"].endswith(":function:re-agent-listings-generator")
+    target = RES["ListingsSchedule"]["Properties"]["Target"]
+    assert target["RoleArn"] == {"Fn::GetAtt": ["SchedulerRole", "Arn"]}
+    assert target["Arn"]["Fn::Sub"].endswith(":function:re-agent-listings-generator")
+
+
+def test_every_alarm_notifies_the_alerts_topic():
+    alarms = [r for r in RES.values() if r["Type"] == "AWS::CloudWatch::Alarm"]
+    assert len(alarms) == 3
+    for a in alarms:
+        assert a["Properties"]["AlarmActions"] == [{"Ref": "AlertsTopic"}]
+        assert a["Properties"]["ActionsEnabled"] is True
