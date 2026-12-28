@@ -1,0 +1,92 @@
+name: deploy
+
+# Every push to main: run the full test suite, build the Lambda zip, and deploy
+# the same zip to both functions. AWS access comes from GitHub OIDC (no stored
+# keys) through a role that only this repo's main branch can assume and that can
+# only upload builds and replace function code. Configuration stays in CloudFormation.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Build Lambda package
+        run: python scripts/build_lambda.py
+
+      - name: Get AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: re-agent-deploy-${{ github.run_id }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - name: Upload package
+        run: |
+          set -euo pipefail
+          ACCT=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$ACCT"
+          BUCKET="re-agent-artifacts-${ACCT}"
+          KEY="lambda/re-agent/${GITHUB_SHA}.zip"
+          aws s3 cp build/re-agent.zip "s3://${BUCKET}/${KEY}" --only-show-errors
+          echo "BUCKET=${BUCKET}" >> "$GITHUB_ENV"
+          echo "KEY=${KEY}" >> "$GITHUB_ENV"
+
+      - name: Deploy code to both functions
+        run: |
+          set -euo pipefail
+          EXPECTED=$(openssl dgst -sha256 -binary build/re-agent.zip | base64)
+          for FN in re-agent re-agent-listings-generator; do
+            aws lambda update-function-code --function-name "$FN" \
+              --s3-bucket "$BUCKET" --s3-key "$KEY" --output text --query LastUpdateStatus > /dev/null
+            aws lambda wait function-updated-v2 --function-name "$FN"
+            LIVE=$(aws lambda get-function-configuration --function-name "$FN" --query CodeSha256 --output text)
+            if [ "$LIVE" != "$EXPECTED" ]; then echo "::error::$FN CodeSha256 does not match the build"; exit 1; fi
+            echo "$FN now runs ${GITHUB_SHA::7} (CodeSha256 $LIVE)"
+          done
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' https://www.jakekantor.io/agent)
+          if [ "$CODE" != "200" ]; then echo "::error::site returned $CODE"; exit 1; fi
+          echo "site returned 200"
