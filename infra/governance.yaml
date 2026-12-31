@@ -73,6 +73,13 @@ Resources:
                   - Fn::Sub: "arn:aws:lambda:us-east-1:${AWS::AccountId}:function:re-agent*"
                   - Fn::Sub: "arn:aws:scheduler:us-east-1:${AWS::AccountId}:schedule/default/re-agent-*"
                   - "arn:aws:s3:::re-agent-*"
+              - Sid: ReadsConfigBucketSettings
+                Effect: Allow
+                Action:
+                  - s3:GetIntelligentTieringConfiguration
+                  - s3:ListTagsForResource
+                Resource:
+                  Fn::GetAtt: [ConfigBucket, Arn]
 
   DriftRule:
     Type: AWS::Config::ConfigRule
