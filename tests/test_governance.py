@@ -76,6 +76,14 @@ def test_drift_role_extra_reads_are_scoped_to_re_agent():
     assert not any(a.endswith(":*") or a == "*" for a in extra["Action"])
 
 
+def test_drift_role_reads_config_bucket_settings_on_that_bucket_only():
+    # Drift checks of the config bucket call these two reads, which SecurityAudit lacks.
+    stmt = _inline("DriftCheckRole", "drift-detect-no-data")["ReadsConfigBucketSettings"]
+    assert stmt["Effect"] == "Allow"
+    assert sorted(stmt["Action"]) == ["s3:GetIntelligentTieringConfiguration", "s3:ListTagsForResource"]
+    assert stmt["Resource"] == {"Fn::GetAtt": ["ConfigBucket", "Arn"]}
+
+
 def test_drift_role_uses_only_security_audit_as_a_managed_policy():
     assert _props("DriftCheckRole")["ManagedPolicyArns"] == ["arn:aws:iam::aws:policy/SecurityAudit"]
 
