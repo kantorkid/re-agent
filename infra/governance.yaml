@@ -1,0 +1,311 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  re-agent governance: drift alerts and the CI deploy role, imported from resources first
+  built in the console. AWS Config records CloudFormation stacks and checks them for drift
+  every day and on change, as a role that can read configuration but never data. A
+  non-compliant result is sent by EventBridge to the alerts topic. The deploy role lets
+  GitHub Actions on main replace the two functions' code and nothing else. Every resource
+  is retained if removed from the stack. Config's service-linked role and the GitHub OIDC
+  provider (shared with the portfolio site) stay outside the template.
+
+Resources:
+  # ---------- Drift detection ----------
+  DriftCheckRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: re-agent-drift-check
+      Path: /
+      Description: AWS Config drift detection for CloudFormation stacks; reads configuration, never data.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount:
+                  Ref: AWS::AccountId
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SecurityAudit
+      Policies:
+        - PolicyName: drift-detect-no-data
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: DetectDrift
+                Effect: Allow
+                Action:
+                  - cloudformation:DetectStackDrift
+                  - cloudformation:DetectStackResourceDrift
+                  - cloudformation:DescribeStackDriftDetectionStatus
+                  - cloudformation:DescribeStackResourceDrifts
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:GetTemplate
+                Resource: "*"
+              - Sid: NeverReadData
+                Effect: Deny
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:BatchGetItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - secretsmanager:GetSecretValue
+                  - logs:GetLogEvents
+                  - logs:FilterLogEvents
+                Resource: "*"
+              - Sid: ReadsSecurityAuditMisses
+                Effect: Allow
+                Action:
+                  - lambda:GetFunction
+                  - scheduler:GetSchedule
+                  - s3:GetIntelligentTieringConfiguration
+                  - s3:ListTagsForResource
+                  - lambda:GetFunctionRecursionConfig
+                Resource:
+                  - Fn::Sub: "arn:aws:lambda:us-east-1:${AWS::AccountId}:function:re-agent*"
+                  - Fn::Sub: "arn:aws:scheduler:us-east-1:${AWS::AccountId}:schedule/default/re-agent-*"
+                  - "arn:aws:s3:::re-agent-*"
+
+  DriftRule:
+    Type: AWS::Config::ConfigRule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ConfigRuleName: cloudformation-stack-drift-detection-check
+      Description: Checks whether your CloudFormation stacks' actual configuration differs, or has drifted, from its expected configuration.
+      Scope:
+        ComplianceResourceTypes:
+          - AWS::CloudFormation::Stack
+      Source:
+        Owner: AWS
+        SourceIdentifier: CLOUDFORMATION_STACK_DRIFT_DETECTION_CHECK
+      InputParameters:
+        cloudformationRoleArn:
+          Fn::GetAtt: [DriftCheckRole, Arn]
+      MaximumExecutionFrequency: TwentyFour_Hours
+      EvaluationModes:
+        - Mode: DETECTIVE
+
+  ConfigRecorder:
+    Type: AWS::Config::ConfigurationRecorder
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: default
+      RoleARN:
+        Fn::Sub: "arn:aws:iam::${AWS::AccountId}:role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig"
+      RecordingGroup:
+        AllSupported: false
+        IncludeGlobalResourceTypes: false
+        ResourceTypes:
+          - AWS::CloudFormation::Stack
+        RecordingStrategy:
+          UseOnly: INCLUSION_BY_RESOURCE_TYPES
+      RecordingMode:
+        RecordingFrequency: CONTINUOUS
+
+  DeliveryChannel:
+    Type: AWS::Config::DeliveryChannel
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: default
+      S3BucketName:
+        Ref: ConfigBucket
+
+  ConfigBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName:
+        Fn::Sub: "config-bucket-${AWS::AccountId}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: false
+            BlockedEncryptionTypes:
+              EncryptionType:
+                - SSE-C
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  ConfigBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket:
+        Ref: ConfigBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AWSConfigBucketPermissionsCheck
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: s3:GetBucketAcl
+            Resource:
+              Fn::GetAtt: [ConfigBucket, Arn]
+            Condition:
+              StringEquals:
+                AWS:SourceAccount:
+                  Ref: AWS::AccountId
+          - Sid: AWSConfigBucketExistenceCheck
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: s3:ListBucket
+            Resource:
+              Fn::GetAtt: [ConfigBucket, Arn]
+            Condition:
+              StringEquals:
+                AWS:SourceAccount:
+                  Ref: AWS::AccountId
+          - Sid: AWSConfigBucketDelivery
+            Effect: Allow
+            Principal:
+              Service: config.amazonaws.com
+            Action: s3:PutObject
+            Resource:
+              Fn::Sub: "${ConfigBucket.Arn}/AWSLogs/${AWS::AccountId}/Config/*"
+            Condition:
+              StringEquals:
+                AWS:SourceAccount:
+                  Ref: AWS::AccountId
+                s3:x-amz-acl: bucket-owner-full-control
+
+  # ---------- Drift alerts ----------
+  DriftAlertPublisherPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ManagedPolicyName: Amazon_EventBridge_Invoke_Sns_1082530496
+      Path: /service-role/
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - sns:Publish
+            Resource:
+              - Fn::Sub: "arn:aws:sns:us-east-1:${AWS::AccountId}:re-agent-alerts"
+
+  DriftAlertPublisherRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: Amazon_EventBridge_Invoke_Sns_1082530496
+      Path: /service-role/
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceArn:
+                  Fn::Sub: "arn:aws:events:us-east-1:${AWS::AccountId}:rule/re-agent-drift-noncompliant"
+                aws:SourceAccount:
+                  Ref: AWS::AccountId
+      ManagedPolicyArns:
+        - Ref: DriftAlertPublisherPolicy
+
+  DriftAlertRule:
+    Type: AWS::Events::Rule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: re-agent-drift-noncompliant
+      Description: Email when a CloudFormation stack drifts
+      EventBusName: default
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.config
+        detail-type:
+          - Config Rules Compliance Change
+        detail:
+          configRuleName:
+            - cloudformation-stack-drift-detection-check
+          newEvaluationResult:
+            complianceType:
+              - NON_COMPLIANT
+      Targets:
+        - Id: Id61d67ae7-4a93-4388-b21f-30c05576d6c4
+          Arn:
+            Fn::Sub: "arn:aws:sns:us-east-1:${AWS::AccountId}:re-agent-alerts"
+          RoleArn:
+            Fn::GetAtt: [DriftAlertPublisherRole, Arn]
+          InputTransformer:
+            InputPathsMap:
+              note: $.detail.newEvaluationResult.annotation
+              rule: $.detail.configRuleName
+              stack: $.detail.resourceId
+              status: $.detail.newEvaluationResult.complianceType
+              time: $.time
+            InputTemplate: '"Drift alert: <status> at <time>. Stack: <stack>. Rule: <rule>. Note: <note>. Check CloudFormation > Stacks > View drift results."'
+
+  # ---------- CI deploys ----------
+  DeployRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: re-agent-deploy
+      Path: /
+      Description: GitHub Actions deploys Lambda code for re-agent from main only.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated:
+                Fn::Sub: "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:sub: "repo:kantorkid@104721203/re-agent@1478848533:ref:refs/heads/main"
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+      Policies:
+        - PolicyName: deploy-code-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: UploadAndReadBuilds
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                Resource:
+                  Fn::Sub: "arn:aws:s3:::re-agent-artifacts-${AWS::AccountId}/lambda/*"
+              - Sid: DeployCodeOnly
+                Effect: Allow
+                Action:
+                  - lambda:UpdateFunctionCode
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                Resource:
+                  - Fn::Sub: "arn:aws:lambda:us-east-1:${AWS::AccountId}:function:re-agent"
+                  - Fn::Sub: "arn:aws:lambda:us-east-1:${AWS::AccountId}:function:re-agent-listings-generator"
