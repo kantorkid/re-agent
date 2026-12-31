@@ -49,7 +49,7 @@ How each import is done: take a read-only snapshot of the live settings; write t
 
 After Phase 2b, a separate change set added `aws:SourceAccount` to the generator role's trust policy, so all three roles can be assumed only on behalf of this account. The origin secret's ARN is a `NoEcho` parameter, entered at deploy time.
 
-After Phase 3, the agent role lost `logs:CreateLogGroup`, because the stack owns its log group. Lambda code is still deployed with `aws lambda update-function-code`; the template points at a bootstrap package in the artifacts bucket (see [ADR 0002](../docs/decisions/0002-infrastructure-as-code-and-lambda-deploys.md)). The SNS email subscription stays outside the templates so the address never enters the repo. CloudFront is shared with the portfolio site and budgets are account-wide, so both stay separate.
+After Phase 3, the agent role lost `logs:CreateLogGroup`, because the stack owns its log group. Lambda code is deployed by `.github/workflows/deploy.yml` through GitHub OIDC, with a role limited to uploading builds and replacing the two functions' code; it calls `aws lambda update-function-code` with a package stored as `lambda/re-agent/<commit>.zip`, and the template points at a bootstrap package in the artifacts bucket (see [ADR 0002](../docs/decisions/0002-infrastructure-as-code-and-lambda-deploys.md)). The SNS email subscription stays outside the templates so the address never enters the repo. CloudFront is shared with the portfolio site and budgets are account-wide, so both stay separate. The drift alerts (an AWS Config recorder and rule, an EventBridge rule and two roles) were set up in the console and will be imported into a separate `re-agent-governance` stack.
 
 ## Notes from before the imports
 
